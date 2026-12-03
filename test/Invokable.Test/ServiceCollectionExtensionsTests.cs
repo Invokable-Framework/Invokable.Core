@@ -1,0 +1,31 @@
+using Invokable.Factory;
+using Invokable.Service;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Invokable.Tests;
+
+public class ServiceCollectionExtensionsTests
+{
+    [Test]
+    public void AddInvokable_registers_factory_and_job_service()
+    {
+        var services = new ServiceCollection();
+
+        var result = services.AddInvokable();
+
+        Assert.That(result, Is.SameAs(services));
+        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobFactory) && descriptor.ImplementationType == typeof(JobFactory)), Is.True);
+        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobService) && descriptor.ImplementationType == typeof(JobService)), Is.True);
+    }
+
+    [Test]
+    public void AddInvokable_invokes_configuration_callback()
+    {
+        var services = new ServiceCollection();
+        var called = false;
+
+        services.AddInvokable(_ => called = true);
+
+        Assert.That(called, Is.True);
+    }
+}

@@ -1,0 +1,75 @@
+using Invokable.Configuration;
+using Invokable.Factory;
+using Invokable.Service;
+using Microsoft.Extensions.Logging;
+using Moq;
+using System.Linq.Expressions;
+using System.Reflection;
+
+namespace Invokable.Tests.Service;
+
+public class JobServiceTests
+{
+    [Test]
+    public void Add_creates_and_returns_job_and_applies_configuration()
+    {
+        var expectedJob = new Mock<IJob>().Object;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(expectedJob);
+        var service = CreateService(factory);
+        var target = new TestTarget();
+        Delegate targetDelegate = target.Run;
+
+        var result = service.Add(targetDelegate, builder => builder.Id("job-1"));
+
+        Assert.That(result, Is.SameAs(expectedJob));
+        factory.Verify(item => item.CreateJob(It.Is<JobDescription>(description =>
+            description.Id == "job-1" &&
+            ReferenceEquals(description.TargetObject, target) &&
+            description.TargetMethod == typeof(TestTarget).GetMethod(nameof(TestTarget.Run)))), Times.Once);
+    }
+
+    [Test]
+    public void Add_rejects_duplicate_ids()
+    {
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
+        var service = CreateService(factory);
+        var method = typeof(JobServiceTests).GetMethod(nameof(Add_rejects_duplicate_ids))!;
+        var description = new JobDescription(null, method);
+        new JobDescriptionBuilder(description).Id("duplicate");
+
+        service.Add(description);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => service.Add(description));
+
+        Assert.That(exception!.Message, Does.Contain("duplicate"));
+        factory.Verify(item => item.CreateJob(It.IsAny<JobDescription>()), Times.Once);
+    }
+
+    [Test]
+    public void Add_expression_overload_resolves_target_method()
+    {
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
+        var service = CreateService(factory);
+        Expression<Func<TestTarget, Delegate>> targetExpression = target => target.Run;
+
+        service.Add(targetExpression);
+
+        factory.Verify(item => item.CreateJob(It.Is<JobDescription>(description =>
+            description.TargetMethod == typeof(TestTarget).GetMethod(nameof(TestTarget.Run)))), Times.Once);
+    }
+
+    private static JobService CreateService(Mock<IJobFactory> factory)
+    {
+        return new JobService(Mock.Of<ILogger<JobService>>(), factory.Object);
+    }
+
+    private sealed class TestTarget
+    {
+        public void Run()
+        {
+        }
+    }
+}

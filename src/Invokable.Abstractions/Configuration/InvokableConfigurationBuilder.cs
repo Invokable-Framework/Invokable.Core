@@ -1,14 +1,13 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Invokable.Service;
+using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq.Expressions;
+using System.Reflection;
 using System.Text;
 
 namespace Invokable.Configuration;
-
-public interface IInvokableConfigurationBuilder
-{
-
-}
 
 public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
 {
@@ -18,5 +17,32 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     {
         this.services = services;
     }
-}
 
+    public IInvokableConfigurationBuilder AddJob(JobDescription jobDescription)
+    {
+        services.Configure<IJobService>(jobService => jobService.Add(jobDescription));
+
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddJob<T>(Func<T, Delegate> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
+    {
+        services.Configure<IJobService>(jobService => jobService.Add<T>(targetDelegate, configure));
+
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddJob(Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
+    {
+        services.Configure<IJobService>(jobService => jobService.Add(targetDelegate, configure));
+
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddJob<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
+    {
+        services.Configure<IJobService>(jobService => jobService.Add<T>(targetDelegate, configure));
+
+        return this;
+    }
+}
