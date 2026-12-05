@@ -14,11 +14,13 @@ public class JobServiceTests
     public void Add_creates_and_returns_job_and_applies_configuration()
     {
         var expectedJob = new Mock<IJob>().Object;
-        var factory = new Mock<IJobFactory>();
-        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(expectedJob);
-        var service = CreateService(factory);
         var target = new TestTarget();
         Delegate targetDelegate = target.Run;
+
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(expectedJob);
+
+        var service = CreateService(factory);
 
         var result = service.Add(targetDelegate, builder => builder.Id("job-1"));
 
@@ -32,12 +34,14 @@ public class JobServiceTests
     [Test]
     public void Add_rejects_duplicate_ids()
     {
-        var factory = new Mock<IJobFactory>();
-        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
-        var service = CreateService(factory);
         var method = typeof(JobServiceTests).GetMethod(nameof(Add_rejects_duplicate_ids))!;
         var description = new JobDescription(null, method);
         new JobDescriptionBuilder(description).Id("duplicate");
+
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
+
+        var service = CreateService(factory);
 
         service.Add(description);
 
@@ -50,10 +54,12 @@ public class JobServiceTests
     [Test]
     public void Add_expression_overload_resolves_target_method()
     {
+        Expression<Func<TestTarget, Delegate>> targetExpression = target => target.Run;
+
         var factory = new Mock<IJobFactory>();
         factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
+
         var service = CreateService(factory);
-        Expression<Func<TestTarget, Delegate>> targetExpression = target => target.Run;
 
         service.Add(targetExpression);
 
@@ -66,8 +72,10 @@ public class JobServiceTests
     {
         var job = Mock.Of<IJob>();
         var expectedTask = Mock.Of<IJobTask>();
+
         var taskService = new Mock<IJobTaskService>();
         taskService.Setup(item => item.Execute(job)).Returns(expectedTask);
+
         var service = new JobService(
             Mock.Of<ILogger<JobService>>(),
             new Mock<IJobFactory>().Object,

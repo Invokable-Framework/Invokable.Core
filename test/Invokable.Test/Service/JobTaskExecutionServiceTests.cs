@@ -10,19 +10,17 @@ public class JobTaskExecutionServiceTests
     [Test]
     public void Execute_returns_task_for_job_and_initializes_execution_context()
     {
-        var serviceProvider = new Mock<IServiceProvider>();
         var contextAccessor = new JobExecutionContextAccessor();
-        serviceProvider
-            .Setup(item => item.GetService(typeof(JobExecutionContextAccessor)))
-            .Returns(contextAccessor);
-        var scope = new Mock<IServiceScope>();
-        scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
-        var scopeFactory = new Mock<IServiceScopeFactory>();
-        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
-        var service = new JobTaskExecutionService(
-            Mock.Of<ILogger<JobTaskExecutionService>>(),
-            scopeFactory.Object);
+
         var job = Mock.Of<IJob>();
+        var serviceProvider = new Mock<IServiceProvider>();
+        var scope = new Mock<IServiceScope>();
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+
+        serviceProvider.Setup(item => item.GetService(typeof(JobExecutionContextAccessor))).Returns(contextAccessor);
+        scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
+        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+        var service = new JobTaskExecutionService(Mock.Of<ILogger<JobTaskExecutionService>>(), scopeFactory.Object);
 
         var result = service.Execute(job);
 

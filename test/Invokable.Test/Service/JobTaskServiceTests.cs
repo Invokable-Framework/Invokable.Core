@@ -11,8 +11,10 @@ public class JobTaskServiceTests
     {
         var job = Mock.Of<IJob>();
         var expectedTask = Mock.Of<IJobTask>();
+
         var executionService = new Mock<IJobTaskExecutionService>();
         executionService.Setup(item => item.Execute(job)).Returns(expectedTask);
+
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
 
         var result = service.Execute(job);
