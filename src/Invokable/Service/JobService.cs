@@ -11,14 +11,16 @@ namespace Invokable.Service;
 
 public sealed class JobService : IJobService
 {
-    private readonly ILogger<JobService> _logger;
-    private readonly IJobFactory _jobFactory;
     private readonly Dictionary<string, IJob> _jobs = new Dictionary<string, IJob>();
+    private readonly ILogger<JobService> logger;
+    private readonly IJobFactory jobFactory;
+    private readonly IJobTaskService jobTaskService;
 
-    public JobService(ILogger<JobService> logger, IJobFactory jobFactory)
+    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService)
     {
-        _logger = logger;
-        _jobFactory = jobFactory;
+        this.logger = logger;
+        this.jobFactory = jobFactory;
+        this.jobTaskService = jobTaskService;
     }
 
     public IJob Add(JobDescription jobDescription)
@@ -28,7 +30,7 @@ public sealed class JobService : IJobService
             throw new InvalidOperationException($"A job with the ID '{jobDescription.Id}' already exists.");
         }
 
-        var job = _jobFactory.CreateJob(jobDescription);
+        var job = jobFactory.CreateJob(jobDescription);
 
         _jobs.Add(jobDescription.Id, job);
 
@@ -61,6 +63,11 @@ public sealed class JobService : IJobService
 
         configure?.Invoke(new JobDescriptionBuilder(jobDescription));
         return Add(jobDescription);
+    }
+
+    public IJobTask Execute(IJob job)
+    {
+        return jobTaskService.Execute(job);
     }
 
     private static MethodInfo? ResolveMethodCall(Expression expression)
