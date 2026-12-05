@@ -61,9 +61,27 @@ public class JobServiceTests
             description.TargetMethod == typeof(TestTarget).GetMethod(nameof(TestTarget.Run)))), Times.Once);
     }
 
+    [Test]
+    public void Execute_delegates_to_job_task_service()
+    {
+        var job = Mock.Of<IJob>();
+        var expectedTask = Mock.Of<IJobTask>();
+        var taskService = new Mock<IJobTaskService>();
+        taskService.Setup(item => item.Execute(job)).Returns(expectedTask);
+        var service = new JobService(
+            Mock.Of<ILogger<JobService>>(),
+            new Mock<IJobFactory>().Object,
+            taskService.Object);
+
+        var result = service.Execute(job);
+
+        Assert.That(result, Is.SameAs(expectedTask));
+        taskService.Verify(item => item.Execute(job), Times.Once);
+    }
+
     private static JobService CreateService(Mock<IJobFactory> factory)
     {
-        return new JobService(Mock.Of<ILogger<JobService>>(), factory.Object);
+        return new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());
     }
 
     private sealed class TestTarget

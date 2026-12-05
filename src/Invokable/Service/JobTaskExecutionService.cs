@@ -25,11 +25,12 @@ namespace Invokable.Service
             using (var serviceScope = serviceScopeFactory.CreateScope())
             {
                 var scopedServiceProvider = serviceScope.ServiceProvider;
-                var jobExecutionContext = scopedServiceProvider.GetRequiredService<JobExecutionContext>();
-
-                jobExecutionContext.JobTask = jobTask;
-                jobExecutionContext.SignalDate = DateTime.UtcNow;
-                jobExecutionContext.ServiceProvider = scopedServiceProvider;
+                var jobExecutionContext = new JobExecutionContext(
+                    jobTask,
+                    scopedServiceProvider,
+                    DateTime.UtcNow);
+                var contextAccessor = scopedServiceProvider.GetRequiredService<JobExecutionContextAccessor>();
+                contextAccessor.Current = jobExecutionContext;
 
                 ProcessExecutionConditions(jobExecutionContext);
 
@@ -43,17 +44,17 @@ namespace Invokable.Service
 
         private void ProcessExecutionConditions(JobExecutionContext jobExecutionContext)
         {
-            
+
         }
 
         private void ProcessExecutionPipeline(JobExecutionContext jobExecutionContext)
         {
-            
+
         }
 
         private void ExecuteJob(JobExecutionContext jobExecutionContext)
         {
-            
+
         }
     }
 }

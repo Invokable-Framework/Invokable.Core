@@ -1,13 +1,19 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
 namespace Invokable
 {
-    public class JobExecutionContext : IJobExecutionContext
+    public sealed class JobExecutionContext : IJobExecutionContext
     {
-        public JobTask JobTask { get; internal set; }
-        public DateTime SignalDate { get; internal set; }
-        public IServiceProvider ServiceProvider { get; internal set; }
+        public JobExecutionContext(IJobTask jobTask, IServiceProvider serviceProvider, DateTime signalDate)
+        {
+            JobTask = jobTask;
+            ServiceProvider = serviceProvider;
+            SignalDate = signalDate;
+        }
+
+        public IJobTask JobTask { get; }
+
+        public IServiceProvider ServiceProvider { get; }
+
+        public DateTime SignalDate { get; }
     }
 }

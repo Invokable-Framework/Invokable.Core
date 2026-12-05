@@ -15,6 +15,11 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IJobService, JobService>();
 
+        services.AddSingleton<IJobTaskService, JobTaskService>();
+        services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
+        services.AddScoped<JobExecutionContextAccessor>();
+        services.AddScoped<IJobExecutionContextAccessor>(provider => provider.GetRequiredService<JobExecutionContextAccessor>());
+
         var builder = new InvokableConfigurationBuilder(services);
         configure?.Invoke(builder);
 

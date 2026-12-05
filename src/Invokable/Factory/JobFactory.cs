@@ -9,12 +9,8 @@ namespace Invokable.Factory
     {
         public IJob CreateJob(JobDescription jobDescription)
         {
-            var job = new Job()
-            {
-                Id = jobDescription.Id,
-                TargetObject = jobDescription.TargetObject,
-                TargetMethod = jobDescription.TargetMethod,
-            };
+            var job = new Job(jobDescription.Id, jobDescription.TargetObject, jobDescription.TargetMethod)
+            { };
 
             return job;
         }

@@ -5,10 +5,8 @@ using System.Text;
 
 namespace Invokable
 {
-    public class Job : IJob
+    public sealed record Job(string Id, object? TargetObject, MethodInfo TargetMethod) : IJob
     {
-        public string Id { get; internal set; }
-        public object? TargetObject { get; internal set; }
-        public MethodInfo TargetMethod { get; internal set; }
+
     }
 }
