@@ -9,24 +9,18 @@ namespace Invokable.Service
     public class JobTaskService : IJobTaskService
     {
         private readonly ILogger<JobTaskService> logger;
+        private readonly IJobTaskExecutionService jobTaskExecutionService;
         private readonly IDictionary<IJob, List<IJobTask>> jobTasks = new Dictionary<IJob, List<IJobTask>>();
 
-        public JobTaskService(ILogger<JobTaskService> logger)
+        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService)
         {
             this.logger = logger;
+            this.jobTaskExecutionService = jobTaskExecutionService;
         }
 
         public IJobTask Execute(IJob job)
         {
-            //TODO: JobTaskExecution einfügen
-            var jobTask = new JobTask(); // NUR EIN PLATZHALTER
-
-            if (!jobTasks.TryAdd(job, new List<IJobTask> { jobTask }))
-            {
-                jobTasks[job].Add(jobTask);
-            }
-
-            return jobTask;
+            return jobTaskExecutionService.Execute(job);
         }
     }
 }
