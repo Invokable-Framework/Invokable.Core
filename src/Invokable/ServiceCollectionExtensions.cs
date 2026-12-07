@@ -1,4 +1,5 @@
-﻿using Invokable.Configuration;
+﻿using Invokable.Conditions;
+using Invokable.Configuration;
 using Invokable.Factory;
 using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,8 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IJobTaskService, JobTaskService>();
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
+        services.AddSingleton<IJobExecutionConditionService, JobExecutionConditionService>();
+        services.AddSingleton<IExecutionConditionGroup, ExecutionConditionGroup>();
         services.AddScoped<JobExecutionContextAccessor>();
         services.AddScoped<IJobExecutionContextAccessor>(provider => provider.GetRequiredService<JobExecutionContextAccessor>());
 

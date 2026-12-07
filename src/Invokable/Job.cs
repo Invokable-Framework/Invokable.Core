@@ -7,6 +7,6 @@ namespace Invokable
 {
     public sealed record Job(string Id, object? TargetObject, MethodInfo TargetMethod) : IJob
     {
-
+        public string Name { get; internal set; } = Id;
     }
 }

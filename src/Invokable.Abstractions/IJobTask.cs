@@ -2,9 +2,9 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace Invokable
+namespace Invokable;
+
+public interface IJobTask
 {
-    public interface IJobTask
-    {
-    }
+    JobTaskStatus Status { get; }
 }

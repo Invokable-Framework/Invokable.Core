@@ -1,4 +1,5 @@
-﻿using Invokable.Service;
+﻿using Invokable.Conditions;
+using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections;
@@ -42,6 +43,22 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     public IInvokableConfigurationBuilder AddJob<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
         services.Configure<IJobService>(jobService => jobService.Add<T>(targetDelegate, configure));
+
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddExecutionCondition<TExecutionCondition>()
+        where TExecutionCondition : class, IExecutionCondition
+    {
+        services.AddSingleton<IExecutionCondition, TExecutionCondition>();
+
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddExecutionConditionGroup<TExecutionConditionGroup>()
+        where TExecutionConditionGroup : class, IExecutionConditionGroup
+    {
+        services.AddSingleton<IExecutionConditionGroup, TExecutionConditionGroup>();
 
         return this;
     }

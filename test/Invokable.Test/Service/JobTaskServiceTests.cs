@@ -1,8 +1,7 @@
-using Invokable.Service;
 using Microsoft.Extensions.Logging;
 using Moq;
 
-namespace Invokable.Tests.Service;
+namespace Invokable.Service;
 
 public class JobTaskServiceTests
 {

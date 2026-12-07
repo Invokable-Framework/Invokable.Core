@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Invokable.Service;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -12,5 +13,7 @@ namespace Invokable
         }
 
         public IJob Job { get; }
+
+        public JobTaskStatus Status { get; internal set; } = JobTaskStatus.Pending;
     }
 }

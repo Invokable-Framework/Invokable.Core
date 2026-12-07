@@ -1,12 +1,11 @@
 using Invokable.Configuration;
 using Invokable.Factory;
-using Invokable.Service;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Invokable.Tests.Service;
+namespace Invokable.Service;
 
 public class JobServiceTests
 {
@@ -35,7 +34,7 @@ public class JobServiceTests
     public void Add_rejects_duplicate_ids()
     {
         var method = typeof(JobServiceTests).GetMethod(nameof(Add_rejects_duplicate_ids))!;
-        var description = new JobDescription(null, method);
+        var description = new JobDescription("job-1", null, method);
         new JobDescriptionBuilder(description).Id("duplicate");
 
         var factory = new Mock<IJobFactory>();

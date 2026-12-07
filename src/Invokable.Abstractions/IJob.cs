@@ -12,5 +12,7 @@ namespace Invokable
         object? TargetObject { get; }
 
         MethodInfo TargetMethod { get; }
+
+        string Name { get; }
     }
 }

@@ -1,6 +1,6 @@
 using Moq;
 
-namespace Invokable.Tests;
+namespace Invokable;
 
 public class JobExecutionContextTests
 {

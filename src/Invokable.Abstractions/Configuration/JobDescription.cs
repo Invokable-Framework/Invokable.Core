@@ -5,7 +5,9 @@ using System.Text;
 
 namespace Invokable.Configuration;
 
-public sealed record JobDescription(object? TargetObject, MethodInfo TargetMethod)
+public sealed record JobDescription(string Id, object? TargetObject, MethodInfo TargetMethod)
 {
-    public string Id { get; internal set; } = Guid.NewGuid().ToString();
+    public string Id { get; internal set; } = Id;
+
+    public string Name { get; internal set; } = Id;
 }

@@ -5,56 +5,71 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Invokable.Service
+namespace Invokable.Service;
+
+public class JobTaskExecutionService : IJobTaskExecutionService
 {
-    public class JobTaskExecutionService : IJobTaskExecutionService
+    private readonly ILogger<JobTaskExecutionService> logger;
+    private readonly IServiceScopeFactory serviceScopeFactory;
+    private readonly IJobExecutionConditionService jobExecutionConditionService;
+
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService)
     {
-        private readonly ILogger<JobTaskExecutionService> logger;
-        private readonly IServiceScopeFactory serviceScopeFactory;
+        this.logger = logger;
+        this.serviceScopeFactory = serviceScopeFactory;
+        this.jobExecutionConditionService = jobExecutionConditionService;
+    }
 
-        public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory)
+    public IJobTask Execute(IJob job)
+    {
+        var jobTask = new JobTask(job);
+
+        using (var serviceScope = serviceScopeFactory.CreateScope())
         {
-            this.logger = logger;
-            this.serviceScopeFactory = serviceScopeFactory;
-        }
+            var scopedServiceProvider = serviceScope.ServiceProvider;
+            var jobExecutionContext = new JobExecutionContext(
+                jobTask,
+                scopedServiceProvider,
+                DateTime.UtcNow);
+            var contextAccessor = scopedServiceProvider.GetRequiredService<JobExecutionContextAccessor>();
+            contextAccessor.Current = jobExecutionContext;
 
-        public IJobTask Execute(IJob job)
-        {
-            var jobTask = new JobTask(job);
-
-            using (var serviceScope = serviceScopeFactory.CreateScope())
+            if (!ProcessExecutionConditions(jobExecutionContext, jobTask))
             {
-                var scopedServiceProvider = serviceScope.ServiceProvider;
-                var jobExecutionContext = new JobExecutionContext(
-                    jobTask,
-                    scopedServiceProvider,
-                    DateTime.UtcNow);
-                var contextAccessor = scopedServiceProvider.GetRequiredService<JobExecutionContextAccessor>();
-                contextAccessor.Current = jobExecutionContext;
-
-                ProcessExecutionConditions(jobExecutionContext);
-
-                ProcessExecutionPipeline(jobExecutionContext);
-
-                ExecuteJob(jobExecutionContext);
+                return jobTask;
             }
 
-            return jobTask;
+            ProcessExecutionPipeline(jobExecutionContext);
+
+            ExecuteJob(jobExecutionContext);
         }
 
-        private void ProcessExecutionConditions(JobExecutionContext jobExecutionContext)
+        return jobTask;
+    }
+
+    private bool ProcessExecutionConditions(JobExecutionContext jobExecutionContext, JobTask jobTask)
+    {
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Checking execution conditions...");
+
+        var executionConditionResult = jobExecutionConditionService.CheckExecutionConditions(jobExecutionContext);
+
+        if (!executionConditionResult.CanExecute)
         {
-
+            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, executionConditionResult.Message);
+            logger.LogWarning("Job {JobName} skipped due to execution conditions: {Reason}", jobTask.Job.Name, executionConditionResult.Message);
+            return false;
         }
 
-        private void ProcessExecutionPipeline(JobExecutionContext jobExecutionContext)
-        {
+        return true;
+    }
 
-        }
+    private void ProcessExecutionPipeline(JobExecutionContext jobExecutionContext)
+    {
 
-        private void ExecuteJob(JobExecutionContext jobExecutionContext)
-        {
+    }
 
-        }
+    private void ExecuteJob(JobExecutionContext jobExecutionContext)
+    {
+
     }
 }

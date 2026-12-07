@@ -1,4 +1,4 @@
-namespace Invokable.Tests;
+namespace Invokable;
 
 public class JobTests
 {

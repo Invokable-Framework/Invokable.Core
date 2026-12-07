@@ -40,7 +40,7 @@ public sealed class JobService : IJobService
     public IJob Add<T>(Func<T, Delegate> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
         var targetMethod = targetDelegate.Method;
-        var jobDescription = new JobDescription(null, targetMethod);
+        var jobDescription = new JobDescription(Guid.NewGuid().ToString(), null, targetMethod);
 
         configure?.Invoke(new JobDescriptionBuilder(jobDescription));
         return Add(jobDescription);
@@ -50,7 +50,7 @@ public sealed class JobService : IJobService
     {
         var targetObject = targetDelegate.Target;
         var targetMethod = targetDelegate.Method;
-        var jobDescription = new JobDescription(targetObject, targetMethod);
+        var jobDescription = new JobDescription(Guid.NewGuid().ToString(), targetObject, targetMethod);
 
         configure?.Invoke(new JobDescriptionBuilder(jobDescription));
         return Add(jobDescription);
@@ -59,7 +59,7 @@ public sealed class JobService : IJobService
     public IJob Add<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
         var targetMethod = ResolveMethodCall(targetDelegate) ?? throw new InvalidOperationException("Could not resolve method from expression.");
-        var jobDescription = new JobDescription(null, targetMethod);
+        var jobDescription = new JobDescription(Guid.NewGuid().ToString(), null, targetMethod);
 
         configure?.Invoke(new JobDescriptionBuilder(jobDescription));
         return Add(jobDescription);
@@ -76,7 +76,7 @@ public sealed class JobService : IJobService
 
         while (true)
         {
-            // Der C#-Compiler verpackt Lambda-Ausdrücke in ein LambdaExpression.
+            // Der TExecutionCondition#-Compiler verpackt Lambda-Ausdrücke in ein LambdaExpression.
             if (currentExpression is LambdaExpression lambdaExpression)
             {
                 // Wir sind am Funktionskörper interessiert.

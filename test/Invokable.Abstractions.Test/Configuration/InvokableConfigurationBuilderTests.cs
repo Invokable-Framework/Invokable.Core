@@ -1,11 +1,10 @@
-using Invokable.Configuration;
 using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
 using System.Linq.Expressions;
 
-namespace Invokable.Tests.Configuration;
+namespace Invokable.Configuration;
 
 public class InvokableConfigurationBuilderTests
 {
@@ -14,7 +13,7 @@ public class InvokableConfigurationBuilderTests
     {
         var services = new ServiceCollection();
         var builder = new InvokableConfigurationBuilder(services);
-        var description = new JobDescription(null, typeof(InvokableConfigurationBuilderTests).GetMethod(nameof(AddJob_registers_configuration_for_job_service_and_returns_builder))!);
+        var description = new JobDescription("job-1", null, typeof(InvokableConfigurationBuilderTests).GetMethod(nameof(AddJob_registers_configuration_for_job_service_and_returns_builder))!);
 
         var result = builder.AddJob(description);
 
