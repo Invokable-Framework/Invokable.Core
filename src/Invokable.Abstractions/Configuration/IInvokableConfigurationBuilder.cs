@@ -1,4 +1,5 @@
 ﻿using Invokable.Conditions;
+using Invokable.Pipeline;
 using System.Linq.Expressions;
 
 namespace Invokable.Configuration;
@@ -18,4 +19,7 @@ public interface IInvokableConfigurationBuilder
 
     IInvokableConfigurationBuilder AddExecutionConditionGroup<TExecutionConditionGroup>()
         where TExecutionConditionGroup : class, IExecutionConditionGroup;
+
+    IInvokableConfigurationBuilder ExecutionMiddleware<TMiddleware>()
+        where TMiddleware : class, IExecutionMiddleware;
 }

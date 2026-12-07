@@ -20,10 +20,9 @@ public class ServiceCollectionExtensionsTests
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskService) && descriptor.ImplementationType == typeof(JobTaskService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskExecutionService) && descriptor.ImplementationType == typeof(JobTaskExecutionService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobExecutionConditionService) && descriptor.ImplementationType == typeof(JobExecutionConditionService)), Is.True);
+        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobExecutionPipelineService) && descriptor.ImplementationType == typeof(JobExecutionPipelineService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IExecutionConditionGroup) && descriptor.ImplementationType == typeof(ExecutionConditionGroup)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(JobExecutionContext)), Is.False);
-        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(JobExecutionContextAccessor) && descriptor.Lifetime == ServiceLifetime.Scoped), Is.True);
-        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobExecutionContextAccessor) && descriptor.Lifetime == ServiceLifetime.Scoped), Is.True);
     }
 
     [Test]

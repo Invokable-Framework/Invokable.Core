@@ -1,4 +1,5 @@
 ﻿using Invokable.Conditions;
+using Invokable.Pipeline;
 using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
 using System;
@@ -59,6 +60,14 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
         where TExecutionConditionGroup : class, IExecutionConditionGroup
     {
         services.AddSingleton<IExecutionConditionGroup, TExecutionConditionGroup>();
+
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder ExecutionMiddleware<TMiddleware>()
+        where TMiddleware : class, IExecutionMiddleware
+    {
+        services.AddSingleton<IExecutionMiddleware, TMiddleware>();
 
         return this;
     }

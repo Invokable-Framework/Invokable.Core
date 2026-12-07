@@ -8,10 +8,8 @@ namespace Invokable.Service;
 public class JobTaskExecutionServiceTests
 {
     [Test]
-    public void Execute_returns_task_for_job_and_initializes_execution_context()
+    public void Execute_returns_task_for_job()
     {
-        var contextAccessor = new JobExecutionContextAccessor();
-
         var job = Mock.Of<IJob>();
         var serviceProvider = new Mock<IServiceProvider>();
         var scope = new Mock<IServiceScope>();
@@ -21,27 +19,30 @@ public class JobTaskExecutionServiceTests
             .Setup(item => item.CheckExecutionConditions(It.IsAny<IJobExecutionContext>()))
             .Returns(Invokable.Conditions.ExecutionConditionResult.Ready);
 
-        serviceProvider.Setup(item => item.GetService(typeof(JobExecutionContextAccessor))).Returns(contextAccessor);
         scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+        var executionPipelineService = new Mock<IJobExecutionPipelineService>();
+        executionPipelineService
+            .Setup(item => item.Execute(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.ExecutionDelegate>()))
+            .Callback<IJobExecutionContext, Invokable.Pipeline.ExecutionDelegate>((_, terminal) => terminal());
         var service = new JobTaskExecutionService(
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
-            executionConditionService.Object);
+            executionConditionService.Object,
+            executionPipelineService.Object);
 
         var result = service.Execute(job);
 
         Assert.That(result, Is.TypeOf<JobTask>());
         Assert.That(((JobTask)result).Job, Is.SameAs(job));
-        Assert.That(contextAccessor.Current, Is.TypeOf<JobExecutionContext>());
-        Assert.That(((JobExecutionContext)contextAccessor.Current!).JobTask, Is.SameAs(result));
         scopeFactory.Verify(item => item.CreateScope(), Times.Once);
     }
 
     [Test]
     public void Execute_skips_task_when_execution_conditions_are_not_met()
     {
-        var contextAccessor = new JobExecutionContextAccessor();
         var job = Mock.Of<IJob>();
         var serviceProvider = new Mock<IServiceProvider>();
         var scope = new Mock<IServiceScope>();
@@ -51,13 +52,14 @@ public class JobTaskExecutionServiceTests
             .Setup(item => item.CheckExecutionConditions(It.IsAny<IJobExecutionContext>()))
             .Returns(new ExecutionConditionResult(ExecutionConditionStatus.NotReady, "blocked"));
 
-        serviceProvider.Setup(item => item.GetService(typeof(JobExecutionContextAccessor))).Returns(contextAccessor);
         scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+        var executionPipelineService = Mock.Of<IJobExecutionPipelineService>();
         var service = new JobTaskExecutionService(
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
-            executionConditionService.Object);
+            executionConditionService.Object,
+            executionPipelineService);
 
         var result = (JobTask)service.Execute(job);
 

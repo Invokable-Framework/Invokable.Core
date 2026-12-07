@@ -12,12 +12,14 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly ILogger<JobTaskExecutionService> logger;
     private readonly IServiceScopeFactory serviceScopeFactory;
     private readonly IJobExecutionConditionService jobExecutionConditionService;
+    private readonly IJobExecutionPipelineService executionPipelineService;
 
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService)
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
         this.jobExecutionConditionService = jobExecutionConditionService;
+        this.executionPipelineService = executionPipelineService;
     }
 
     public IJobTask Execute(IJob job)
@@ -27,21 +29,22 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         using (var serviceScope = serviceScopeFactory.CreateScope())
         {
             var scopedServiceProvider = serviceScope.ServiceProvider;
-            var jobExecutionContext = new JobExecutionContext(
-                jobTask,
-                scopedServiceProvider,
-                DateTime.UtcNow);
-            var contextAccessor = scopedServiceProvider.GetRequiredService<JobExecutionContextAccessor>();
-            contextAccessor.Current = jobExecutionContext;
+            var jobExecutionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
 
             if (!ProcessExecutionConditions(jobExecutionContext, jobTask))
             {
                 return jobTask;
             }
 
-            ProcessExecutionPipeline(jobExecutionContext);
-
-            ExecuteJob(jobExecutionContext);
+            try
+            {
+                ProcessExecutionPipeline(jobExecutionContext, jobTask);
+            }
+            catch (Exception exception)
+            {
+                jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
+                logger.LogError(exception, "Job {JobName} failed", jobTask.Job.Name);
+            }
         }
 
         return jobTask;
@@ -49,7 +52,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
     private bool ProcessExecutionConditions(JobExecutionContext jobExecutionContext, JobTask jobTask)
     {
-        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Checking execution conditions...");
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Checking execution conditions");
 
         var executionConditionResult = jobExecutionConditionService.CheckExecutionConditions(jobExecutionContext);
 
@@ -63,13 +66,36 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         return true;
     }
 
-    private void ProcessExecutionPipeline(JobExecutionContext jobExecutionContext)
+    private void ProcessExecutionPipeline(JobExecutionContext jobExecutionContext, JobTask jobTask)
     {
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Execute execution pipeline");
 
+        executionPipelineService.Execute(jobExecutionContext, () => ExecuteJob(jobExecutionContext, jobTask));
     }
 
-    private void ExecuteJob(JobExecutionContext jobExecutionContext)
+    private void ExecuteJob(IJobExecutionContext executionContext, JobTask jobTask)
     {
+        var job = jobTask.Job;
+
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
+
+        //TODO: Object instantiation should be handled by the DI container, not manually.
+        //TODO: Method-Parameter binding should be handled by the DI container, not manually.
+        //TODO: Execute MethodInfo.Invoke() asynchronously using Task.Run() to avoid blocking the calling thread.
+
+        try
+        {
+            //TODO: Execute MethodInfo.Invoke() asynchronously using Task.Run() to avoid blocking the calling thread.
+
+            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
+            logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
+        }
+        catch (Exception ex)
+        {
+            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, ex.ToString());
+            logger.LogError(ex, "Job execution {JobName} failed", jobTask.Job.Name);
+        }
+
 
     }
 }
