@@ -88,6 +88,7 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
         where THandler : class, IInvokableEventHandler<TEvent>
     {
         services.AddSingleton<IInvokableEventHandler<TEvent>, THandler>();
+        services.AddSingleton(new InvokableEventHandlerDescriptor(typeof(TEvent), typeof(THandler)));
         return this;
     }
 

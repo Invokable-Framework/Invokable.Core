@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Invokable.Service;
 
-public sealed class JobExecutionPipelineService : IJobExecutionPipelineService
+public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, IExecutionPipelineCatalog
 {
     private readonly IReadOnlyList<IExecutionMiddleware> middleware;
     private readonly ILogger<JobExecutionPipelineService> logger;
@@ -24,6 +24,10 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService
         this.middleware = OrderMiddleware(middleware);
         this.eventPublisher = eventPublisher;
     }
+
+    public IReadOnlyCollection<Type> MiddlewareTypes => middleware
+        .Select(item => item.GetType())
+        .ToArray();
 
     public async Task ExecuteAsync(IJobExecutionContext context, AsyncExecutionDelegate terminal, CancellationToken cancellationToken = default)
     {

@@ -25,9 +25,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
         services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();
         services.AddSingleton<IInvokableEventPublisher, InvokableEventPublisher>();
+        services.AddSingleton<IInvokableEventCatalog>(serviceProvider =>
+            (IInvokableEventCatalog)serviceProvider.GetRequiredService<IInvokableEventPublisher>());
         services.TryAddSingleton<IInvokableModuleManager, InvokableModuleManager>();
         services.AddSingleton<IJobExecutionConditionService, JobExecutionConditionService>();
+        services.AddSingleton<IExecutionConditionCatalog>(serviceProvider =>
+            (IExecutionConditionCatalog)serviceProvider.GetRequiredService<IJobExecutionConditionService>());
         services.AddSingleton<IJobExecutionPipelineService, JobExecutionPipelineService>();
+        services.AddSingleton<IExecutionPipelineCatalog>(serviceProvider =>
+            (IExecutionPipelineCatalog)serviceProvider.GetRequiredService<IJobExecutionPipelineService>());
         services.AddSingleton<IExecutionConditionGroup, ExecutionConditionGroup>();
 
         var builder = new InvokableConfigurationBuilder(services);

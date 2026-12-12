@@ -5,23 +5,24 @@ using System.Threading.Tasks;
 
 namespace Invokable.Service
 {
-    public class JobExecutionConditionService : IJobExecutionConditionService
+    public class JobExecutionConditionService : IJobExecutionConditionService, IExecutionConditionCatalog
     {
-        private readonly IEnumerable<IExecutionConditionGroup> conditionGroups;
         private readonly ILogger<JobExecutionConditionService> logger;
 
         public JobExecutionConditionService(ILogger<JobExecutionConditionService> logger, IEnumerable<IExecutionConditionGroup> conditionGroups)
         {
             this.logger = logger;
-            this.conditionGroups = conditionGroups;
+            ConditionGroups = conditionGroups?.ToArray() ?? throw new ArgumentNullException(nameof(conditionGroups));
         }
+
+        public IReadOnlyCollection<IExecutionConditionGroup> ConditionGroups { get; }
 
         public async Task<ExecutionConditionResult> CheckExecutionConditionsAsync(IJobExecutionContext context, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var executionConditionContext = new ExecutionConditionContext(context);
 
-            foreach (var executionConditionGroup in conditionGroups)
+            foreach (var executionConditionGroup in ConditionGroups)
             {
                 logger.LogDebug("Checking execution conditions group {ExecutionConditionGroup}.", executionConditionGroup);
 
