@@ -11,7 +11,8 @@ namespace Invokable.Factory
         {
             var job = new Job(jobDescription.Id, jobDescription.TargetObject, jobDescription.TargetMethod)
             { 
-                Name = jobDescription.Name
+                Name = jobDescription.Name,
+                Features = jobDescription.Features
             };
 
             return job;

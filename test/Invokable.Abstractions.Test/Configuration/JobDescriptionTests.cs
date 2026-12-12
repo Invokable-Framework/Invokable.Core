@@ -15,5 +15,64 @@ public class JobDescriptionTests
         Assert.That(description.TargetObject, Is.SameAs(target));
         Assert.That(description.TargetMethod, Is.EqualTo(method));
         Assert.That(description.Id, Is.EqualTo("job-1"));
+        Assert.That(description.Features, Is.Empty);
     }
+
+    [Test]
+    public void AddFeature_stores_feature_by_type_and_returns_description()
+    {
+        var description = CreateDescription();
+        var feature = new TestFeature("value");
+
+        var result = description.AddFeature(feature);
+
+        Assert.That(result, Is.SameAs(description));
+        Assert.That(description.Features[typeof(TestFeature)], Is.SameAs(feature));
+    }
+
+    [Test]
+    public void GetFeature_returns_stored_feature()
+    {
+        var description = CreateDescription();
+        var feature = new TestFeature("value");
+        description.AddFeature(feature);
+
+        description.GetFeature<TestFeature>(out var result);
+
+        Assert.That(result, Is.SameAs(feature));
+    }
+
+    [Test]
+    public void AddFeature_replaces_existing_feature_of_same_type()
+    {
+        var description = CreateDescription();
+        var firstFeature = new TestFeature("first");
+        var secondFeature = new TestFeature("second");
+
+        description.AddFeature(firstFeature).AddFeature(secondFeature);
+
+        description.GetFeature<TestFeature>(out var result);
+
+        Assert.That(result, Is.SameAs(secondFeature));
+    }
+
+    [Test]
+    public void GetFeature_returns_null_when_feature_is_not_present()
+    {
+        var description = CreateDescription();
+
+        description.GetFeature<TestFeature>(out var result);
+
+        Assert.That(result, Is.Null);
+    }
+
+    private static JobDescription CreateDescription()
+    {
+        return new JobDescription(
+            "job-1",
+            null,
+            typeof(JobDescriptionTests).GetMethod(nameof(Constructor_stores_id_target_and_method), BindingFlags.Instance | BindingFlags.Public)!);
+    }
+
+    private sealed record TestFeature(string Value);
 }

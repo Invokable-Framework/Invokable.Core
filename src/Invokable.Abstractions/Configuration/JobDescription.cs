@@ -10,4 +10,6 @@ public sealed record JobDescription(string Id, object? TargetObject, MethodInfo 
     public string Id { get; internal set; } = Id;
 
     public string Name { get; internal set; } = Id;
+
+    public Dictionary<object, object?> Features { get; set; } = new Dictionary<object, object?>();
 }
