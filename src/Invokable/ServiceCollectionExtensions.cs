@@ -5,6 +5,7 @@ using Invokable.Factory;
 using Invokable.Module;
 using Invokable.Pipeline;
 using Invokable.Service;
+using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using System;
@@ -23,6 +24,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IJobTaskService, JobTaskService>();
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
         services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();
+        services.AddSingleton<IInvokableEventPublisher, InvokableEventPublisher>();
         services.TryAddSingleton<IInvokableModuleManager, InvokableModuleManager>();
         services.AddSingleton<IJobExecutionConditionService, JobExecutionConditionService>();
         services.AddSingleton<IJobExecutionPipelineService, JobExecutionPipelineService>();

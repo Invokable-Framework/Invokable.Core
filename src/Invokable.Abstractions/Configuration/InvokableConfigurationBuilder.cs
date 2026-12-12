@@ -3,6 +3,7 @@ using Invokable.Factory;
 using Invokable.Pipeline;
 using Invokable.Service;
 using Invokable.Module;
+using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections;
@@ -78,6 +79,14 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
         where T : class, IJobFeatureFactory
     {
         services.AddSingleton<IJobFeatureFactory, T>();
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddEventHandler<TEvent, THandler>()
+        where TEvent : IInvokableEvent
+        where THandler : class, IInvokableEventHandler<TEvent>
+    {
+        services.AddSingleton<IInvokableEventHandler<TEvent>, THandler>();
         return this;
     }
 

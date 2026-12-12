@@ -1,12 +1,11 @@
 ﻿using Invokable.Exceptions;
 using Invokable.Factory;
+using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Generic;
 using System.Reflection;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,8 +19,9 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IJobExecutionPipelineService executionPipelineService;
     private readonly IJobTargetObjectCacheService targetObjectCacheService;
     private readonly IHostApplicationLifetime? applicationLifetime;
+    private readonly IInvokableEventPublisher? eventPublisher;
 
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IHostApplicationLifetime? applicationLifetime = null)
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
@@ -29,6 +29,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         this.executionPipelineService = executionPipelineService;
         this.targetObjectCacheService = targetObjectCacheService;
         this.applicationLifetime = applicationLifetime;
+        this.eventPublisher = eventPublisher;
     }
 
     public IJobTask Execute(IJob job)
@@ -41,34 +42,53 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         var jobTask = new JobTask(job);
         using var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken);
         var effectiveCancellationToken = linkedCancellationSource?.Token ?? cancellationToken;
+        JobExecutionContext? executionContext = null;
 
         try
         {
             await using var serviceScope = serviceScopeFactory.CreateAsyncScope();
             var scopedServiceProvider = serviceScope.ServiceProvider;
-            var jobExecutionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
+            executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
 
             effectiveCancellationToken.ThrowIfCancellationRequested();
+            await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Started, executionContext), effectiveCancellationToken);
 
-            if (!await ProcessExecutionConditionsAsync(jobExecutionContext, jobTask, effectiveCancellationToken))
+            if (!await ProcessExecutionConditionsAsync(executionContext, jobTask, effectiveCancellationToken))
             {
                 return jobTask;
             }
 
-            await ProcessExecutionPipelineAsync(jobExecutionContext, jobTask, effectiveCancellationToken);
+            await ProcessExecutionPipelineAsync(executionContext, jobTask, effectiveCancellationToken);
+            await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Completed, executionContext), effectiveCancellationToken);
         }
         catch (OperationCanceledException) when (effectiveCancellationToken.IsCancellationRequested)
         {
             jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled.");
             logger.LogInformation("Job execution {JobName} was cancelled", jobTask.Job.Name);
+            if (executionContext is not null)
+            {
+                await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Cancelled, executionContext, message: jobTask.Status.Message), CancellationToken.None);
+            }
         }
         catch (Exception exception)
         {
             jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
             logger.LogError(exception, "Job {JobName} failed", jobTask.Job.Name);
+            if (executionContext is not null)
+            {
+                await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Failed, executionContext, exception), CancellationToken.None);
+            }
         }
 
         return jobTask;
+    }
+
+    private async Task PublishEventAsync(JobExecutionEvent executionEvent, CancellationToken cancellationToken)
+    {
+        if (eventPublisher is not null)
+        {
+            await eventPublisher.PublishAsync(executionEvent, cancellationToken);
+        }
     }
 
     private CancellationTokenSource? CreateLinkedCancellationSource(CancellationToken cancellationToken)

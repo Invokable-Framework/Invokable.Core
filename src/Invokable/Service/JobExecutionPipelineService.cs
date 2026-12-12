@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using Invokable.Observability;
 using Invokable.Pipeline;
 using Microsoft.Extensions.Logging;
 
@@ -13,13 +14,15 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService
 {
     private readonly IReadOnlyList<IExecutionMiddleware> middleware;
     private readonly ILogger<JobExecutionPipelineService> logger;
+    private readonly IInvokableEventPublisher? eventPublisher;
 
-    public JobExecutionPipelineService(ILogger<JobExecutionPipelineService> logger, IEnumerable<IExecutionMiddleware> middleware)
+    public JobExecutionPipelineService(ILogger<JobExecutionPipelineService> logger, IEnumerable<IExecutionMiddleware> middleware, IInvokableEventPublisher? eventPublisher = null)
     {
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         ArgumentNullException.ThrowIfNull(middleware);
 
         this.middleware = OrderMiddleware(middleware);
+        this.eventPublisher = eventPublisher;
     }
 
     public async Task ExecuteAsync(IJobExecutionContext context, AsyncExecutionDelegate terminal, CancellationToken cancellationToken = default)
@@ -68,6 +71,7 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService
                     if (executionPipelineContext.IsStopped)
                     {
                         logger.LogDebug("Execution pipeline middleware {ExecutionMiddleware} stopped the pipeline: {StopMessage}.", current, executionPipelineContext.StopMessage);
+                        await NotifyPipelineStoppedAsync(context, executionPipelineContext.StopMessage, cancellationToken);
                     }
                     else if (!nextCalled)
                     {
@@ -162,5 +166,15 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService
         logger.LogDebug("Execution middleware order: {MiddlewareOrder}.", string.Join(" -> ", ordered.Select(item => item.GetType().Name)));
 
         return ordered;
+    }
+
+    private async Task NotifyPipelineStoppedAsync(IJobExecutionContext context, string? message, CancellationToken cancellationToken)
+    {
+        if (eventPublisher is not null)
+        {
+            await eventPublisher.PublishAsync(
+                new JobExecutionEvent(JobExecutionEventType.PipelineStopped, context, message: message),
+                cancellationToken);
+        }
     }
 }

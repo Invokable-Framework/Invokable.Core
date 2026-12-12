@@ -2,6 +2,7 @@
 using Invokable.Factory;
 using Invokable.Pipeline;
 using Invokable.Module;
+using Invokable.Observability;
 using System.Linq.Expressions;
 
 namespace Invokable.Configuration;
@@ -27,6 +28,10 @@ public interface IInvokableConfigurationBuilder
 
     IInvokableConfigurationBuilder AddJobFeatureFactory<T>()
         where T : class, IJobFeatureFactory;
+
+    IInvokableConfigurationBuilder AddEventHandler<TEvent, THandler>()
+        where TEvent : IInvokableEvent
+        where THandler : class, IInvokableEventHandler<TEvent>;
 
     IInvokableConfigurationBuilder AddInvokableModule<TModule>()
         where TModule : class, IInvokableModule, new();

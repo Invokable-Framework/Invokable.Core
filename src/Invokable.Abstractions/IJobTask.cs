@@ -6,6 +6,8 @@ namespace Invokable;
 
 public interface IJobTask
 {
+    IJob Job { get; }
+
     JobTaskStatus Status { get; }
 
     object? Result { get; }

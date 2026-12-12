@@ -1,5 +1,6 @@
 using Invokable.Conditions;
 using Invokable.Configuration;
+using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -285,7 +286,25 @@ public class JobTaskExecutionServiceTests
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
     }
 
-    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null)
+    [Test]
+    public async Task ExecuteAsync_publishes_job_lifecycle_events()
+    {
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var service = CreateService(eventPublisher: eventPublisher.Object);
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+
+        var result = await service.ExecuteAsync(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        eventPublisher.Verify(item => item.PublishAsync(
+            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Started && executionEvent.Job == job),
+            It.IsAny<CancellationToken>()), Times.Once);
+        eventPublisher.Verify(item => item.PublishAsync(
+            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Completed && executionEvent.Job == job),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -312,7 +331,8 @@ public class JobTaskExecutionServiceTests
             executionConditionService.Object,
             executionPipelineServiceOverride ?? executionPipelineService.Object,
             targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
-            applicationLifetime);
+            applicationLifetime,
+            eventPublisher);
     }
 
     private sealed class DependencyTarget
