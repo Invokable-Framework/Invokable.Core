@@ -37,6 +37,29 @@ public class InvokableModuleTests
         Assert.That(exception!.Message, Does.Contain("already registered"));
     }
 
+    [Test]
+    public void ModuleManager_rejects_empty_module_names()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+        builder.AddInvokableModule<EmptyNameModule>();
+
+        var exception = Assert.Throws<InvokableConfigurationException>(() => CreateManager(services));
+
+        Assert.That(exception!.Message, Does.Contain("non-empty name"));
+    }
+
+    [Test]
+    public void AddInvokableModule_wraps_configuration_errors()
+    {
+        var services = new ServiceCollection();
+
+        var exception = Assert.Throws<InvokableConfigurationException>(() =>
+            new InvokableConfigurationBuilder(services).AddInvokableModule<FailingModule>());
+
+        Assert.That(exception!.InnerException, Is.TypeOf<InvalidOperationException>());
+    }
+
     private static IInvokableModuleManager CreateManager(ServiceCollection services)
     {
         var registrations = services
@@ -71,6 +94,33 @@ public class InvokableModuleTests
 
         public void ConfigureServices(IServiceCollection services)
         {
+        }
+
+        public void Configure(IInvokableConfigurationBuilder builder)
+        {
+        }
+    }
+
+    public sealed class EmptyNameModule : IInvokableModule
+    {
+        public string Name => " ";
+
+        public void ConfigureServices(IServiceCollection services)
+        {
+        }
+
+        public void Configure(IInvokableConfigurationBuilder builder)
+        {
+        }
+    }
+
+    public sealed class FailingModule : IInvokableModule
+    {
+        public string Name => "Failing";
+
+        public void ConfigureServices(IServiceCollection services)
+        {
+            throw new InvalidOperationException("module configuration failed");
         }
 
         public void Configure(IInvokableConfigurationBuilder builder)

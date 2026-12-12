@@ -1,3 +1,4 @@
+using Invokable.Observability;
 using Invokable.Pipeline;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -171,6 +172,30 @@ public class JobExecutionPipelineServiceTests
             CreateService(new CyclicFirstMiddleware(), new CyclicSecondMiddleware()));
 
         Assert.That(exception!.Message, Does.Contain("cycle"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_publishes_pipeline_stopped_event()
+    {
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var job = new Job("job-1", new PipelineTarget(), typeof(PipelineTarget).GetMethod(nameof(PipelineTarget.Run))!);
+        var context = new JobExecutionContext(
+            new JobTask(job),
+            Mock.Of<IServiceProvider>(),
+            DateTime.UtcNow);
+        var service = new JobExecutionPipelineService(
+            new TestLogger<JobExecutionPipelineService>(),
+            new IExecutionMiddleware[] { new StopMiddleware("blocked") },
+            eventPublisher.Object);
+
+        await service.ExecuteAsync(context, () => Task.CompletedTask);
+
+        eventPublisher.Verify(item => item.PublishAsync(
+            It.Is<JobExecutionEvent>(executionEvent =>
+                executionEvent.Type == JobExecutionEventType.PipelineStopped &&
+                executionEvent.Job == job &&
+                executionEvent.Message == "blocked"),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static JobExecutionPipelineService CreateService(
@@ -354,6 +379,13 @@ public class JobExecutionPipelineServiceTests
             public void Dispose()
             {
             }
+        }
+    }
+
+    private sealed class PipelineTarget
+    {
+        public void Run()
+        {
         }
     }
 }

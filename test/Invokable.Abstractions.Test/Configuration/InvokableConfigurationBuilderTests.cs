@@ -1,3 +1,4 @@
+using Invokable.Observability;
 using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -35,6 +36,28 @@ public class InvokableConfigurationBuilderTests
         builder.AddJob(targetExpression);
 
         Assert.That(services.Count(service => service.ServiceType == typeof(IConfigureOptions<IJobService>)), Is.EqualTo(3));
+    }
+
+    [Test]
+    public void AddEventHandler_registers_typed_handler()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+
+        var result = builder.AddEventHandler<CustomEvent, CustomEventHandler>();
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(services.Any(service =>
+            service.ServiceType == typeof(IInvokableEventHandler<CustomEvent>) &&
+            service.ImplementationType == typeof(CustomEventHandler) &&
+            service.Lifetime == ServiceLifetime.Singleton), Is.True);
+    }
+
+    private sealed record CustomEvent : IInvokableEvent;
+
+    private sealed class CustomEventHandler : IInvokableEventHandler<CustomEvent>
+    {
+        public Task HandleAsync(CustomEvent @event, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class TestTarget

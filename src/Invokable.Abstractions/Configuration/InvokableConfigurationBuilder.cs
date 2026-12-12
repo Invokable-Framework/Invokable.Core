@@ -1,4 +1,5 @@
 ﻿using Invokable.Conditions;
+using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Pipeline;
 using Invokable.Service;
@@ -95,8 +96,15 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     {
         var module = new TModule();
 
-        module.ConfigureServices(services);
-        module.Configure(this);
+        try
+        {
+            module.ConfigureServices(services);
+            module.Configure(this);
+        }
+        catch (Exception exception) when (exception is not InvokableConfigurationException)
+        {
+            throw new InvokableConfigurationException($"Invokable module '{module.Name}' could not be configured.", exception);
+        }
 
         services.AddSingleton(module);
         services.AddSingleton(new InvokableModuleRegistration(module));

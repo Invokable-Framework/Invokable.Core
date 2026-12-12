@@ -304,7 +304,80 @@ public class JobTaskExecutionServiceTests
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null)
+    [Test]
+    public void Execute_stores_result_from_value_task()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunValueTaskWithResult))!);
+
+        var result = (JobTask)CreateService().Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(result.Result, Is.EqualTo("value-task-result"));
+    }
+
+    [Test]
+    public void Execute_completes_value_task_without_result()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunValueTask))!);
+
+        var result = (JobTask)CreateService().Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(result.Result, Is.Null);
+    }
+
+    [Test]
+    public void Execute_marks_job_failed_when_target_method_throws_synchronously()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.ThrowSynchronously))!);
+
+        var result = (JobTask)CreateService().Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
+        Assert.That(result.Status.Message, Does.Contain("synchronous failure"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_marks_job_failed_when_target_method_throws_asynchronously()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.ThrowAsynchronously))!);
+
+        var result = (JobTask)await CreateService().ExecuteAsync(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
+        Assert.That(result.Status.Message, Does.Contain("asynchronous failure"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_returns_cancelled_task_when_condition_is_cancelled()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var conditionService = new Mock<IJobExecutionConditionService>();
+        conditionService
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), cancellationSource.Token))
+            .Callback(() => cancellationSource.Cancel())
+            .ThrowsAsync(new OperationCanceledException(cancellationSource.Token));
+        var service = CreateService(executionConditionServiceOverride: conditionService.Object);
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+
+        var result = (JobTask)await service.ExecuteAsync(job, cancellationSource.Token);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
+    [Test]
+    public void Execute_marks_job_failed_when_async_target_disposal_throws()
+    {
+        var method = typeof(AsyncDisposingTarget).GetMethod(nameof(AsyncDisposingTarget.Run))!;
+        var job = new Job("job-1", null, method);
+
+        var result = (JobTask)CreateService().Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
+        Assert.That(result.Status.Message, Does.Contain("disposal failure"));
+    }
+
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null, IJobExecutionConditionService? executionConditionServiceOverride = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -328,7 +401,7 @@ public class JobTaskExecutionServiceTests
         return new JobTaskExecutionService(
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactoryOverride ?? scopeFactory.Object,
-            executionConditionService.Object,
+            executionConditionServiceOverride ?? executionConditionService.Object,
             executionPipelineServiceOverride ?? executionPipelineService.Object,
             targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
             applicationLifetime,
@@ -371,6 +444,14 @@ public class JobTaskExecutionServiceTests
             WasCalled = true;
             return Task.FromResult("async-result");
         }
+
+        public ValueTask RunValueTask() => ValueTask.CompletedTask;
+
+        public ValueTask<string> RunValueTaskWithResult() => ValueTask.FromResult("value-task-result");
+
+        public string ThrowSynchronously() => throw new InvalidOperationException("synchronous failure");
+
+        public Task ThrowAsynchronously() => Task.FromException(new InvalidOperationException("asynchronous failure"));
 
         public async Task RunUntilCancelled(CancellationToken cancellationToken)
         {
@@ -420,5 +501,14 @@ public class JobTaskExecutionServiceTests
 
     private interface IMissingDependency
     {
+    }
+
+    private sealed class AsyncDisposingTarget : IAsyncDisposable
+    {
+        public void Run()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.FromException(new InvalidOperationException("disposal failure"));
     }
 }
