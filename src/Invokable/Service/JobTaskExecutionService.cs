@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -48,6 +49,11 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         {
             await ProcessExecutionPipelineAsync(jobExecutionContext, jobTask, cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled.");
+            logger.LogInformation("Job execution {JobName} was cancelled", jobTask.Job.Name);
+        }
         catch (Exception exception)
         {
             jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
@@ -88,10 +94,63 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
 
-        await Task.CompletedTask;
+        jobTask.Result = await InvokeJobAsync(jobTask.Job, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
         logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
+    }
+
+    private static async Task<object?> InvokeJobAsync(IJob job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+
+        if (job.TargetMethod.GetParameters().Length != 0)
+        {
+            throw new InvalidOperationException($"Job '{job.Name}' targets method '{job.TargetMethod.Name}', which requires parameters. Only parameterless methods can be invoked.");
+        }
+
+        object? invocationResult;
+
+        try
+        {
+            invocationResult = job.TargetMethod.Invoke(job.TargetObject, null);
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            throw exception.InnerException;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (invocationResult is Task task)
+        {
+            await task.WaitAsync(cancellationToken);
+            return GetTaskResult(task);
+        }
+
+        if (invocationResult is ValueTask valueTask)
+        {
+            await valueTask.AsTask().WaitAsync(cancellationToken);
+            return null;
+        }
+
+        if (invocationResult is not null && IsValueTaskOfT(invocationResult.GetType()))
+        {
+            var valueTaskAsTask = (Task)invocationResult.GetType().GetMethod(nameof(ValueTask<int>.AsTask))!.Invoke(invocationResult, null)!;
+            await valueTaskAsTask.WaitAsync(cancellationToken);
+            return GetTaskResult(valueTaskAsTask);
+        }
+
+        return invocationResult;
+    }
+
+    private static bool IsValueTaskOfT(Type type) =>
+        type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>);
+
+    private static object? GetTaskResult(Task task)
+    {
+        var resultProperty = task.GetType().GetProperty("Result");
+        return resultProperty?.GetValue(task);
     }
 }

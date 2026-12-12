@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable.Service;
 
@@ -68,6 +70,11 @@ public sealed class JobService : IJobService
     public IJobTask Execute(IJob job)
     {
         return jobTaskService.Execute(job);
+    }
+
+    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+    {
+        return jobTaskService.ExecuteAsync(job, cancellationToken);
     }
 
     private static MethodInfo? ResolveMethodCall(Expression expression)

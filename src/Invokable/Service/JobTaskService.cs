@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable.Service
 {
@@ -21,6 +23,11 @@ namespace Invokable.Service
         public IJobTask Execute(IJob job)
         {
             return jobTaskExecutionService.Execute(job);
+        }
+
+        public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+        {
+            return jobTaskExecutionService.ExecuteAsync(job, cancellationToken);
         }
     }
 }

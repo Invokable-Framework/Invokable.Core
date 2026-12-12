@@ -6,6 +6,7 @@
         Running,
         Completed,
         Failed,
-        Skipped
+        Skipped,
+        Cancelled
     }
 }

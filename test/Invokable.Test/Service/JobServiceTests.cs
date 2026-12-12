@@ -4,6 +4,8 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable.Service;
 
@@ -84,6 +86,28 @@ public class JobServiceTests
 
         Assert.That(result, Is.SameAs(expectedTask));
         taskService.Verify(item => item.Execute(job), Times.Once);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_delegates_to_job_task_service()
+    {
+        var job = Mock.Of<IJob>();
+        var expectedTask = Mock.Of<IJobTask>();
+
+        var taskService = new Mock<IJobTaskService>();
+        taskService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expectedTask);
+
+        var service = new JobService(
+            Mock.Of<ILogger<JobService>>(),
+            new Mock<IJobFactory>().Object,
+            taskService.Object);
+
+        var result = await service.ExecuteAsync(job);
+
+        Assert.That(result, Is.SameAs(expectedTask));
+        taskService.Verify(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static JobService CreateService(Mock<IJobFactory> factory)

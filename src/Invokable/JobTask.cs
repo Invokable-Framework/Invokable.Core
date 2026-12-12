@@ -15,5 +15,7 @@ namespace Invokable
         public IJob Job { get; }
 
         public JobTaskStatus Status { get; internal set; } = JobTaskStatus.Pending;
+
+        public object? Result { get; internal set; }
     }
 }
