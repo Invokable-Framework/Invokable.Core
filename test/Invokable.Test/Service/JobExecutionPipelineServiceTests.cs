@@ -32,6 +32,32 @@ public class JobExecutionPipelineServiceTests
     }
 
     [Test]
+    public async Task ExecuteAsync_invokes_middleware_and_terminal_in_order()
+    {
+        var calls = new List<string>();
+        var service = CreateService(
+            new RecordingMiddleware("first", calls),
+            new RecordingMiddleware("second", calls));
+
+        await service.ExecuteAsync(
+            Mock.Of<IJobExecutionContext>(),
+            () =>
+            {
+                calls.Add("terminal");
+                return Task.CompletedTask;
+            });
+
+        Assert.That(calls, Is.EqualTo(new[]
+        {
+            "first-before",
+            "second-before",
+            "terminal",
+            "second-after",
+            "first-after"
+        }));
+    }
+
+    [Test]
     public void Execute_does_not_invoke_terminal_when_middleware_stops_pipeline()
     {
         var terminalCalled = false;

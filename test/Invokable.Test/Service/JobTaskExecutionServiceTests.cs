@@ -16,17 +16,19 @@ public class JobTaskExecutionServiceTests
         var scopeFactory = new Mock<IServiceScopeFactory>();
         var executionConditionService = new Mock<IJobExecutionConditionService>();
         executionConditionService
-            .Setup(item => item.CheckExecutionConditions(It.IsAny<IJobExecutionContext>()))
-            .Returns(Invokable.Conditions.ExecutionConditionResult.Ready);
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Invokable.Conditions.ExecutionConditionResult.Ready);
 
         scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
         var executionPipelineService = new Mock<IJobExecutionPipelineService>();
         executionPipelineService
-            .Setup(item => item.Execute(
+            .Setup(item => item.ExecuteAsync(
                 It.IsAny<IJobExecutionContext>(),
-                It.IsAny<Invokable.Pipeline.ExecutionDelegate>()))
-            .Callback<IJobExecutionContext, Invokable.Pipeline.ExecutionDelegate>((_, terminal) => terminal());
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal().GetAwaiter().GetResult())
+            .Returns(Task.CompletedTask);
         var service = new JobTaskExecutionService(
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
@@ -49,8 +51,8 @@ public class JobTaskExecutionServiceTests
         var scopeFactory = new Mock<IServiceScopeFactory>();
         var executionConditionService = new Mock<IJobExecutionConditionService>();
         executionConditionService
-            .Setup(item => item.CheckExecutionConditions(It.IsAny<IJobExecutionContext>()))
-            .Returns(new ExecutionConditionResult(ExecutionConditionStatus.NotReady, "blocked"));
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ExecutionConditionResult(ExecutionConditionStatus.NotReady, "blocked"));
 
         scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
@@ -65,6 +67,43 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Skipped));
         Assert.That(result.Status.Message, Is.EqualTo("blocked"));
-        executionConditionService.Verify(item => item.CheckExecutionConditions(It.IsAny<IJobExecutionContext>()), Times.Once);
+        executionConditionService.Verify(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_uses_async_conditions_and_pipeline()
+    {
+        var job = Mock.Of<IJob>();
+        var scope = new Mock<IServiceScope>();
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+        var executionConditionService = new Mock<IJobExecutionConditionService>();
+        executionConditionService
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Invokable.Conditions.ExecutionConditionResult.Ready);
+
+        scope.SetupGet(item => item.ServiceProvider).Returns(Mock.Of<IServiceProvider>());
+        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+        var executionPipelineService = new Mock<IJobExecutionPipelineService>();
+        executionPipelineService
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal().GetAwaiter().GetResult())
+            .Returns(Task.CompletedTask);
+        var service = new JobTaskExecutionService(
+            Mock.Of<ILogger<JobTaskExecutionService>>(),
+            scopeFactory.Object,
+            executionConditionService.Object,
+            executionPipelineService.Object);
+
+        var result = (JobTask)await service.ExecuteAsync(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        executionConditionService.Verify(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()), Times.Once);
+        executionPipelineService.Verify(item => item.ExecuteAsync(
+            It.IsAny<IJobExecutionContext>(),
+            It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 }

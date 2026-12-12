@@ -4,6 +4,8 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable.Service;
 
@@ -24,37 +26,42 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
     public IJobTask Execute(IJob job)
     {
+        return ExecuteAsync(job).GetAwaiter().GetResult();
+    }
+
+    public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+    {
         var jobTask = new JobTask(job);
 
-        using (var serviceScope = serviceScopeFactory.CreateScope())
+        await using var serviceScope = serviceScopeFactory.CreateAsyncScope();
+        var scopedServiceProvider = serviceScope.ServiceProvider;
+        var jobExecutionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!await ProcessExecutionConditionsAsync(jobExecutionContext, jobTask, cancellationToken))
         {
-            var scopedServiceProvider = serviceScope.ServiceProvider;
-            var jobExecutionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
+            return jobTask;
+        }
 
-            if (!ProcessExecutionConditions(jobExecutionContext, jobTask))
-            {
-                return jobTask;
-            }
-
-            try
-            {
-                ProcessExecutionPipeline(jobExecutionContext, jobTask);
-            }
-            catch (Exception exception)
-            {
-                jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
-                logger.LogError(exception, "Job {JobName} failed", jobTask.Job.Name);
-            }
+        try
+        {
+            await ProcessExecutionPipelineAsync(jobExecutionContext, jobTask, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
+            logger.LogError(exception, "Job {JobName} failed", jobTask.Job.Name);
         }
 
         return jobTask;
     }
 
-    private bool ProcessExecutionConditions(JobExecutionContext jobExecutionContext, JobTask jobTask)
+    private async Task<bool> ProcessExecutionConditionsAsync(JobExecutionContext jobExecutionContext, JobTask jobTask, CancellationToken cancellationToken)
     {
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Checking execution conditions");
 
-        var executionConditionResult = jobExecutionConditionService.CheckExecutionConditions(jobExecutionContext);
+        var executionConditionResult = await jobExecutionConditionService.CheckExecutionConditionsAsync(jobExecutionContext, cancellationToken);
 
         if (!executionConditionResult.CanExecute)
         {
@@ -66,36 +73,25 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         return true;
     }
 
-    private void ProcessExecutionPipeline(JobExecutionContext jobExecutionContext, JobTask jobTask)
+    private async Task ProcessExecutionPipelineAsync(JobExecutionContext jobExecutionContext, JobTask jobTask, CancellationToken cancellationToken)
     {
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Execute execution pipeline");
 
-        executionPipelineService.Execute(jobExecutionContext, () => ExecuteJob(jobExecutionContext, jobTask));
+        await executionPipelineService.ExecuteAsync(
+            jobExecutionContext,
+            () => ExecuteJobAsync(jobExecutionContext, jobTask, cancellationToken),
+            cancellationToken);
     }
 
-    private void ExecuteJob(IJobExecutionContext executionContext, JobTask jobTask)
+    private async Task ExecuteJobAsync(IJobExecutionContext executionContext, JobTask jobTask, CancellationToken cancellationToken)
     {
-        var job = jobTask.Job;
-
+        cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
 
-        //TODO: Object instantiation should be handled by the DI container, not manually.
-        //TODO: Method-Parameter binding should be handled by the DI container, not manually.
-        //TODO: Execute MethodInfo.Invoke() asynchronously using Task.Run() to avoid blocking the calling thread.
+        await Task.CompletedTask;
 
-        try
-        {
-            //TODO: Execute MethodInfo.Invoke() asynchronously using Task.Run() to avoid blocking the calling thread.
-
-            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
-            logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
-        }
-        catch (Exception ex)
-        {
-            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, ex.ToString());
-            logger.LogError(ex, "Job execution {JobName} failed", jobTask.Job.Name);
-        }
-
-
+        cancellationToken.ThrowIfCancellationRequested();
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
+        logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
     }
 }

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using Invokable.Pipeline;
 using Microsoft.Extensions.Logging;
 
@@ -75,6 +77,71 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService
         }
 
         next();
+    }
+
+    public async Task ExecuteAsync(IJobExecutionContext context, AsyncExecutionDelegate terminal, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(terminal);
+
+        var executionPipelineContext = new ExecutionPipelineContext(context);
+
+        AsyncExecutionDelegate next = terminal;
+
+        for (var index = middleware.Count - 1; index >= 0; index--)
+        {
+            var current = middleware[index];
+            var following = next;
+
+            next = async () =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var nextCalled = false;
+                AsyncExecutionDelegate trackedNext = async () =>
+                {
+                    if (executionPipelineContext.IsStopped)
+                    {
+                        logger.LogDebug("Execution pipeline middleware {ExecutionMiddleware} attempted to continue a stopped pipeline.", current);
+                        return;
+                    }
+
+                    if (nextCalled)
+                    {
+                        throw new InvalidOperationException($"Execution middleware '{current.GetType().Name}' called next more than once.");
+                    }
+
+                    nextCalled = true;
+                    await following();
+                };
+
+                try
+                {
+                    if (current is IAsyncExecutionMiddleware asyncMiddleware)
+                    {
+                        await asyncMiddleware.InvokeAsync(executionPipelineContext, trackedNext);
+                    }
+                    else
+                    {
+                        current.Invoke(executionPipelineContext, () => trackedNext().GetAwaiter().GetResult());
+                    }
+
+                    logger.LogDebug("Executing execution pipeline middleware {ExecutionMiddleware}.", current);
+                }
+                finally
+                {
+                    if (executionPipelineContext.IsStopped)
+                    {
+                        logger.LogDebug("Execution pipeline middleware {ExecutionMiddleware} stopped the pipeline: {StopMessage}.", current, executionPipelineContext.StopMessage);
+                    }
+                    else if (!nextCalled)
+                    {
+                        throw new InvalidOperationException($"Execution middleware '{current.GetType().Name}' did not call next and did not stop the pipeline.");
+                    }
+                }
+            };
+        }
+
+        await next();
     }
 
     private IReadOnlyList<IExecutionMiddleware> OrderMiddleware(IEnumerable<IExecutionMiddleware> registeredMiddleware)
