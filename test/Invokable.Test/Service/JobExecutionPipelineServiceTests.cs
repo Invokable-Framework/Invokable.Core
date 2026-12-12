@@ -7,19 +7,20 @@ namespace Invokable.Service;
 public class JobExecutionPipelineServiceTests
 {
     [Test]
-    public void Execute_invokes_middleware_and_terminal_in_order()
+    public async Task ExecuteAsync_invokes_middleware_and_terminal_in_order_for_async_middleware()
     {
         var calls = new List<string>();
-        var middleware = new IExecutionMiddleware[]
-        {
+        var service = CreateService(
             new RecordingMiddleware("first", calls),
-            new RecordingMiddleware("second", calls)
-        };
-        var service = CreateService(middleware);
+            new RecordingMiddleware("second", calls));
 
-        service.Execute(
+        await service.ExecuteAsync(
             Mock.Of<IJobExecutionContext>(),
-            () => calls.Add("terminal"));
+            () =>
+            {
+                calls.Add("terminal");
+                return Task.CompletedTask;
+            });
 
         Assert.That(calls, Is.EqualTo(new[]
         {
@@ -58,36 +59,40 @@ public class JobExecutionPipelineServiceTests
     }
 
     [Test]
-    public void Execute_does_not_invoke_terminal_when_middleware_stops_pipeline()
+    public async Task ExecuteAsync_does_not_invoke_terminal_when_middleware_stops_pipeline()
     {
         var terminalCalled = false;
         var service = CreateService(new StopMiddleware("blocked"));
 
-        service.Execute(
+        await service.ExecuteAsync(
             Mock.Of<IJobExecutionContext>(),
-            () => terminalCalled = true);
+            () =>
+            {
+                terminalCalled = true;
+                return Task.CompletedTask;
+            });
 
         Assert.That(terminalCalled, Is.False);
     }
 
     [Test]
-    public void Execute_rejects_middleware_that_does_not_call_next()
+    public async Task ExecuteAsync_rejects_middleware_that_does_not_call_next()
     {
         var service = CreateService(new NoNextMiddleware());
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            service.Execute(Mock.Of<IJobExecutionContext>(), () => { }));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ExecuteAsync(Mock.Of<IJobExecutionContext>(), () => Task.CompletedTask));
 
         Assert.That(exception!.Message, Does.Contain("did not call next"));
     }
 
     [Test]
-    public void Execute_does_not_warn_when_middleware_stops_pipeline()
+    public async Task ExecuteAsync_does_not_warn_when_middleware_stops_pipeline()
     {
         var logger = new TestLogger<JobExecutionPipelineService>();
         var service = CreateServiceWithLogger(logger, new StopMiddleware("blocked"));
 
-        service.Execute(Mock.Of<IJobExecutionContext>(), () => { });
+        await service.ExecuteAsync(Mock.Of<IJobExecutionContext>(), () => Task.CompletedTask);
 
         Assert.That(logger.Entries, Has.None.Matches<string>(entry =>
             entry!.Contains("did not call next", StringComparison.Ordinal)));
@@ -96,31 +101,35 @@ public class JobExecutionPipelineServiceTests
     }
 
     [Test]
-    public void Execute_does_not_continue_after_middleware_stops_pipeline()
+    public async Task ExecuteAsync_does_not_continue_after_middleware_stops_pipeline()
     {
         var terminalCalled = false;
         var service = CreateService(new StopThenNextMiddleware("blocked"));
 
-        service.Execute(
+        await service.ExecuteAsync(
             Mock.Of<IJobExecutionContext>(),
-            () => terminalCalled = true);
+            () =>
+            {
+                terminalCalled = true;
+                return Task.CompletedTask;
+            });
 
         Assert.That(terminalCalled, Is.False);
     }
 
     [Test]
-    public void Execute_rejects_middleware_that_calls_next_more_than_once()
+    public async Task ExecuteAsync_rejects_middleware_that_calls_next_more_than_once()
     {
         var service = CreateService(new MultipleNextMiddleware());
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            service.Execute(Mock.Of<IJobExecutionContext>(), () => { }));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ExecuteAsync(Mock.Of<IJobExecutionContext>(), () => Task.CompletedTask));
 
         Assert.That(exception!.Message, Does.Contain("more than once"));
     }
 
     [Test]
-    public void Execute_orders_middleware_by_after_dependencies()
+    public async Task ExecuteAsync_orders_middleware_by_after_dependencies()
     {
         var calls = new List<string>();
         var service = CreateService(
@@ -128,7 +137,11 @@ public class JobExecutionPipelineServiceTests
             new RecordingMiddleware("unmarked", calls),
             new DependencyMiddleware(calls));
 
-        service.Execute(Mock.Of<IJobExecutionContext>(), () => calls.Add("terminal"));
+        await service.ExecuteAsync(Mock.Of<IJobExecutionContext>(), () =>
+        {
+            calls.Add("terminal");
+            return Task.CompletedTask;
+        });
 
         Assert.That(calls, Is.EqualTo(new[]
         {
@@ -184,19 +197,19 @@ public class JobExecutionPipelineServiceTests
             this.message = message;
         }
 
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public async Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
             context.Stop(message);
-            next();
+            await next();
         }
     }
 
     private sealed class MultipleNextMiddleware : IExecutionMiddleware
     {
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public async Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
-            next();
-            next();
+            await next();
+            await next();
         }
     }
 
@@ -211,10 +224,10 @@ public class JobExecutionPipelineServiceTests
             this.calls = calls;
         }
 
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public async Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
             calls.Add($"{name}-before");
-            next();
+            await next();
             calls.Add($"{name}-after");
         }
     }
@@ -228,10 +241,10 @@ public class JobExecutionPipelineServiceTests
             this.calls = calls;
         }
 
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public async Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
             calls.Add("dependency-before");
-            next();
+            await next();
             calls.Add("dependency-after");
         }
     }
@@ -246,10 +259,10 @@ public class JobExecutionPipelineServiceTests
             this.calls = calls;
         }
 
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public async Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
             calls.Add("dependent-before");
-            next();
+            await next();
             calls.Add("dependent-after");
         }
     }
@@ -257,31 +270,35 @@ public class JobExecutionPipelineServiceTests
     [ExecutionMiddlewareAfter(typeof(RequiredMiddleware))]
     private sealed class MissingDependencyMiddleware : IExecutionMiddleware
     {
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
+            return Task.CompletedTask;
         }
     }
 
     private sealed class RequiredMiddleware : IExecutionMiddleware
     {
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
+            return Task.CompletedTask;
         }
     }
 
     [ExecutionMiddlewareAfter(typeof(CyclicSecondMiddleware))]
     private sealed class CyclicFirstMiddleware : IExecutionMiddleware
     {
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
+            return Task.CompletedTask;
         }
     }
 
     [ExecutionMiddlewareAfter(typeof(CyclicFirstMiddleware))]
     private sealed class CyclicSecondMiddleware : IExecutionMiddleware
     {
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
+            return Task.CompletedTask;
         }
     }
 
@@ -294,16 +311,18 @@ public class JobExecutionPipelineServiceTests
             this.message = message;
         }
 
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
             context.Stop(message);
+            return Task.CompletedTask;
         }
     }
 
     private sealed class NoNextMiddleware : IExecutionMiddleware
     {
-        public void Invoke(IExecutionPipelineContext context, ExecutionDelegate next)
+        public Task InvokeAsync(IExecutionPipelineContext context, AsyncExecutionDelegate next)
         {
+            return Task.CompletedTask;
         }
     }
 

@@ -16,8 +16,9 @@ namespace Invokable.Service
             this.conditionGroups = conditionGroups;
         }
 
-        public ExecutionConditionResult CheckExecutionConditions(IJobExecutionContext context)
+        public async Task<ExecutionConditionResult> CheckExecutionConditionsAsync(IJobExecutionContext context, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var executionConditionContext = new ExecutionConditionContext(context);
 
             foreach (var executionConditionGroup in conditionGroups)
@@ -26,7 +27,11 @@ namespace Invokable.Service
 
                 try
                 {
-                    executionConditionGroup.CheckExecutionConditions(executionConditionContext);
+                    await executionConditionGroup.CheckExecutionConditionsAsync(executionConditionContext, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -42,12 +47,6 @@ namespace Invokable.Service
             }
 
             return executionConditionContext.Result;
-        }
-
-        public Task<ExecutionConditionResult> CheckExecutionConditionsAsync(IJobExecutionContext context, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(CheckExecutionConditions(context));
         }
     }
 }

@@ -1,7 +1,10 @@
-﻿namespace Invokable.Conditions
+﻿using System.Threading;
+using System.Threading.Tasks;
+
+namespace Invokable.Conditions
 {
     public interface IExecutionCondition
     {
-        void CheckCondition(IExecutionConditionContext jobExecutionContext);
+        Task CheckConditionAsync(IExecutionConditionContext jobExecutionContext, CancellationToken cancellationToken = default);
     }
 }

@@ -14,7 +14,7 @@ namespace Invokable.Conditions
 
         public IExecutionCondition[] ExecutionConditions { get; }
 
-        public void CheckExecutionConditions(IExecutionConditionContext context)
+        public async Task CheckExecutionConditionsAsync(IExecutionConditionContext context, CancellationToken cancellationToken = default)
         {
             foreach (var executionCondition in ExecutionConditions)
             {
@@ -22,7 +22,11 @@ namespace Invokable.Conditions
 
                 try
                 {
-                    executionCondition.CheckCondition(context);
+                    await executionCondition.CheckConditionAsync(context, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {

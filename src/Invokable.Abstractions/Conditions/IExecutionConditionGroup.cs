@@ -1,12 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable.Conditions
 {
     public interface IExecutionConditionGroup
     {
-        void CheckExecutionConditions(IExecutionConditionContext context);
+        Task CheckExecutionConditionsAsync(IExecutionConditionContext context, CancellationToken cancellationToken = default);
     }
 
     public interface IExecutionConditionGroup<T> : IExecutionConditionGroup
