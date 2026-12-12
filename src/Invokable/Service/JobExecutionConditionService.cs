@@ -1,5 +1,6 @@
 ﻿using Invokable.Conditions;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,34 +22,46 @@ namespace Invokable.Service
         {
             cancellationToken.ThrowIfCancellationRequested();
             var executionConditionContext = new ExecutionConditionContext(context);
+            var totalStopwatch = Stopwatch.StartNew();
 
-            foreach (var executionConditionGroup in ConditionGroups)
+            try
             {
-                logger.LogDebug("Processing execution condition group {ExecutionConditionGroup}.", executionConditionGroup.GetType().Name);
+                foreach (var executionConditionGroup in ConditionGroups)
+                {
+                    logger.LogDebug("Processing execution condition group {ExecutionConditionGroup}.", executionConditionGroup.GetType().Name);
+                    var groupStopwatch = Stopwatch.StartNew();
 
-                try
-                {
-                    await executionConditionGroup.CheckExecutionConditionsAsync(executionConditionContext, cancellationToken);
-                    logger.LogDebug("Execution condition group {ExecutionConditionGroup} completed.", executionConditionGroup.GetType().Name);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "An error occurred while checking execution conditions group {ExecutionConditionGroup}.", executionConditionGroup.GetType().Name);
-                    executionConditionContext.SetNotReady($"An error occurred while checking execution conditions group {executionConditionGroup}.");
-                    break;
+                    try
+                    {
+                        await executionConditionGroup.CheckExecutionConditionsAsync(executionConditionContext, cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "An error occurred while checking execution conditions group {ExecutionConditionGroup}.", executionConditionGroup.GetType().Name);
+                        executionConditionContext.SetNotReady($"An error occurred while checking execution conditions group {executionConditionGroup}.");
+                        break;
+                    }
+                    finally
+                    {
+                        logger.LogDebug("Execution condition group {ExecutionConditionGroup} ended in {ElapsedMilliseconds} ms.", executionConditionGroup.GetType().Name, groupStopwatch.ElapsedMilliseconds);
+                    }
+
+                    if (executionConditionContext.Result.Status == ExecutionConditionStatus.NotReady)
+                    {
+                        break;
+                    }
                 }
 
-                if (executionConditionContext.Result.Status == ExecutionConditionStatus.NotReady)
-                {
-                    break;
-                }
+                return executionConditionContext.Result;
             }
-
-            return executionConditionContext.Result;
+            finally
+            {
+                logger.LogDebug("Execution conditions ended in {ElapsedMilliseconds} ms.", totalStopwatch.ElapsedMilliseconds);
+            }
         }
     }
 }

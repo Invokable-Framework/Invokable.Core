@@ -44,6 +44,11 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(result, Is.TypeOf<JobTask>());
         Assert.That(((JobTask)result).Job, Is.SameAs(job));
+        Assert.That(((JobTask)result).StartDate, Is.Not.Null);
+        Assert.That(((JobTask)result).EndDate, Is.Not.Null);
+        Assert.That(((JobTask)result).ExecutionDuration, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
+        Assert.That(((JobTask)result).TotalDuration, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
+        Assert.That(((JobTask)result).SignalDate, Is.LessThanOrEqualTo(((JobTask)result).StartDate!.Value));
         scopeFactory.Verify(item => item.CreateScope(), Times.Once);
     }
 

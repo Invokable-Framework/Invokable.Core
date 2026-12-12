@@ -40,7 +40,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
     public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
     {
-        var jobTask = new JobTask(job);
+        var jobTask = new JobTask(job, DateTime.UtcNow);
         using var loggingScope = logger.BeginScope(new Dictionary<string, object>
         {
             ["JobTaskId"] = jobTask.JobTaskId,
@@ -56,8 +56,9 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             var scopedServiceProvider = serviceScope.ServiceProvider;
             executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
 
-            logger.LogInformation("Job execution started.");
             effectiveCancellationToken.ThrowIfCancellationRequested();
+            jobTask.StartDate = DateTime.UtcNow;
+            logger.LogInformation("Job execution started.");
             await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Started, executionContext), effectiveCancellationToken);
 
             if (!await ProcessExecutionConditionsAsync(executionContext, jobTask, effectiveCancellationToken))
@@ -85,6 +86,15 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             {
                 await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Failed, executionContext, exception), CancellationToken.None);
             }
+        }
+        finally
+        {
+            jobTask.EndDate = DateTime.UtcNow;
+            logger.LogDebug(
+                "Job execution ended with status {JobTaskStatus}. Execution duration: {ExecutionDuration}. Total duration: {TotalDuration}.",
+                jobTask.Status.Status,
+                jobTask.ExecutionDuration,
+                jobTask.TotalDuration);
         }
 
         return jobTask;

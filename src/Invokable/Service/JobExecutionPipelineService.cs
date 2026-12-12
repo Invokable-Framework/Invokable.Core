@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -35,6 +36,7 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, 
         ArgumentNullException.ThrowIfNull(terminal);
 
         var executionPipelineContext = new ExecutionPipelineContext(context);
+        var totalStopwatch = Stopwatch.StartNew();
 
         AsyncExecutionDelegate next = terminal;
 
@@ -64,14 +66,19 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, 
                     await following();
                 };
 
+                var stepStopwatch = Stopwatch.StartNew();
                 try
                 {
                     logger.LogDebug("Processing execution pipeline step {ExecutionMiddleware}.", current.GetType().Name);
                     await current.InvokeAsync(executionPipelineContext, trackedNext);
-                    logger.LogDebug("Execution pipeline step {ExecutionMiddleware} completed.", current.GetType().Name);
                 }
                 finally
                 {
+                    logger.LogDebug(
+                        "Execution pipeline step {ExecutionMiddleware} ended in {ElapsedMilliseconds} ms.",
+                        current.GetType().Name,
+                        stepStopwatch.ElapsedMilliseconds);
+
                     if (executionPipelineContext.IsStopped)
                     {
                         logger.LogDebug("Execution pipeline step {ExecutionMiddleware} stopped the pipeline: {StopMessage}.", current.GetType().Name, executionPipelineContext.StopMessage);
@@ -85,7 +92,16 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, 
             };
         }
 
-        await next();
+        try
+        {
+            await next();
+        }
+        finally
+        {
+            logger.LogDebug(
+                "Execution pipeline ended in {ElapsedMilliseconds} ms.",
+                totalStopwatch.ElapsedMilliseconds);
+        }
     }
 
     private IReadOnlyList<IExecutionMiddleware> OrderMiddleware(IEnumerable<IExecutionMiddleware> registeredMiddleware)
