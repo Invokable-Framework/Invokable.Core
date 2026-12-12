@@ -1,6 +1,7 @@
 ﻿using Invokable.Conditions;
 using Invokable.Factory;
 using Invokable.Pipeline;
+using Invokable.Module;
 using System.Linq.Expressions;
 
 namespace Invokable.Configuration;
@@ -26,4 +27,7 @@ public interface IInvokableConfigurationBuilder
 
     IInvokableConfigurationBuilder AddJobFeatureFactory<T>()
         where T : class, IJobFeatureFactory;
+
+    IInvokableConfigurationBuilder AddInvokableModule<TModule>()
+        where TModule : class, IInvokableModule, new();
 }

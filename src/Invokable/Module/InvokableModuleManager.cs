@@ -1,0 +1,33 @@
+using Invokable.Module;
+
+namespace Invokable;
+
+public sealed class InvokableModuleManager : IInvokableModuleManager
+{
+    public InvokableModuleManager(IEnumerable<InvokableModuleRegistration> registrations)
+    {
+        ArgumentNullException.ThrowIfNull(registrations);
+
+        var registeredModules = new Dictionary<string, IInvokableModule>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var registration in registrations)
+        {
+            ArgumentNullException.ThrowIfNull(registration);
+
+            var module = registration.Module;
+            if (string.IsNullOrWhiteSpace(module.Name))
+            {
+                throw new InvalidOperationException("Invokable modules must have a non-empty name.");
+            }
+
+            if (!registeredModules.TryAdd(module.Name, module))
+            {
+                throw new InvalidOperationException($"Invokable module '{module.Name}' is already registered.");
+            }
+        }
+
+        Modules = registeredModules.Values.ToArray();
+    }
+
+    public IReadOnlyCollection<IInvokableModule> Modules { get; }
+}

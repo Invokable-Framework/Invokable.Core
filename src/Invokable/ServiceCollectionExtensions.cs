@@ -1,9 +1,12 @@
-﻿using Invokable.Conditions;
+﻿using Invokable;
+using Invokable.Conditions;
 using Invokable.Configuration;
 using Invokable.Factory;
+using Invokable.Module;
 using Invokable.Pipeline;
 using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -20,6 +23,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IJobTaskService, JobTaskService>();
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
         services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();
+        services.TryAddSingleton<IInvokableModuleManager, InvokableModuleManager>();
         services.AddSingleton<IJobExecutionConditionService, JobExecutionConditionService>();
         services.AddSingleton<IJobExecutionPipelineService, JobExecutionPipelineService>();
         services.AddSingleton<IExecutionConditionGroup, ExecutionConditionGroup>();
@@ -29,5 +33,6 @@ public static class ServiceCollectionExtensions
 
         return services;
     }
+
 }
 

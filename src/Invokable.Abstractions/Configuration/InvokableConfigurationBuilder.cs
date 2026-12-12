@@ -2,6 +2,7 @@
 using Invokable.Factory;
 using Invokable.Pipeline;
 using Invokable.Service;
+using Invokable.Module;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections;
@@ -77,6 +78,20 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
         where T : class, IJobFeatureFactory
     {
         services.AddSingleton<IJobFeatureFactory, T>();
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddInvokableModule<TModule>()
+        where TModule : class, IInvokableModule, new()
+    {
+        var module = new TModule();
+
+        module.ConfigureServices(services);
+        module.Configure(this);
+
+        services.AddSingleton(module);
+        services.AddSingleton(new InvokableModuleRegistration(module));
+
         return this;
     }
 }
