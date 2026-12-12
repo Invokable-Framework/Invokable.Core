@@ -125,7 +125,46 @@ public class JobTaskExecutionServiceTests
         Assert.That(target.WasCalled, Is.True);
     }
 
-    private static JobTaskExecutionService CreateService()
+    [Test]
+    public void Execute_resolves_services_and_execution_context_parameters()
+    {
+        var target = new TestTarget();
+        var dependency = new TestDependency();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithDependencies))!);
+        var scope = new Mock<IServiceScope>();
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+        var serviceProvider = new Mock<IServiceProvider>();
+        serviceProvider
+            .Setup(item => item.GetService(typeof(TestDependency)))
+            .Returns(dependency);
+        scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
+        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+
+        var service = CreateService(scopeFactory.Object);
+
+        var result = (JobTask)service.Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(result.Result, Is.EqualTo("dependency-result"));
+        Assert.That(target.ReceivedContext, Is.Not.Null);
+        Assert.That(target.Dependency, Is.SameAs(dependency));
+    }
+
+    [Test]
+    public void Execute_fails_before_invoking_job_when_non_nullable_parameter_cannot_be_resolved()
+    {
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RequiresMissingDependency))!);
+        var service = CreateService();
+
+        var result = (JobTask)service.Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
+        Assert.That(result.Status.Message, Does.Contain(nameof(IMissingDependency)));
+        Assert.That(target.WasCalled, Is.False);
+    }
+
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -148,7 +187,7 @@ public class JobTaskExecutionServiceTests
 
         return new JobTaskExecutionService(
             Mock.Of<ILogger<JobTaskExecutionService>>(),
-            scopeFactory.Object,
+            scopeFactoryOverride ?? scopeFactory.Object,
             executionConditionService.Object,
             executionPipelineService.Object);
     }
@@ -173,5 +212,30 @@ public class JobTaskExecutionServiceTests
             WasCalled = true;
             return Task.FromResult("async-result");
         }
+
+        public string RunWithDependencies(IJobExecutionContext context, TestDependency dependency, string? optionalValue)
+        {
+            WasCalled = true;
+            ReceivedContext = context;
+            Dependency = dependency;
+            return optionalValue is null ? "dependency-result" : optionalValue;
+        }
+
+        public void RequiresMissingDependency(IMissingDependency dependency)
+        {
+            WasCalled = true;
+        }
+
+        public IJobExecutionContext? ReceivedContext { get; private set; }
+
+        public TestDependency? Dependency { get; private set; }
+    }
+
+    private sealed class TestDependency
+    {
+    }
+
+    private interface IMissingDependency
+    {
     }
 }

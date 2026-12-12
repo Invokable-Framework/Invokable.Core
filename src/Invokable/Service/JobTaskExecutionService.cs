@@ -94,27 +94,23 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
 
-        jobTask.Result = await InvokeJobAsync(jobTask.Job, cancellationToken);
+        jobTask.Result = await InvokeJobAsync(jobTask.Job, executionContext, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
         logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
     }
 
-    private static async Task<object?> InvokeJobAsync(IJob job, CancellationToken cancellationToken)
+    private static async Task<object?> InvokeJobAsync(IJob job, IJobExecutionContext executionContext, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
-
-        if (job.TargetMethod.GetParameters().Length != 0)
-        {
-            throw new InvalidOperationException($"Job '{job.Name}' targets method '{job.TargetMethod.Name}', which requires parameters. Only parameterless methods can be invoked.");
-        }
+        ArgumentNullException.ThrowIfNull(executionContext);
 
         object? invocationResult;
 
         try
         {
-            invocationResult = job.TargetMethod.Invoke(job.TargetObject, null);
+            invocationResult = job.TargetMethod.Invoke(job.TargetObject, ResolveParameters(job, executionContext));
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -143,6 +139,47 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
 
         return invocationResult;
+    }
+
+    private static object?[] ResolveParameters(IJob job, IJobExecutionContext executionContext)
+    {
+        var parameters = job.TargetMethod.GetParameters();
+        if (parameters.Length == 0)
+        {
+            return Array.Empty<object?>();
+        }
+
+        var arguments = new object?[parameters.Length];
+        var nullabilityContext = new NullabilityInfoContext();
+
+        for (var index = 0; index < parameters.Length; index++)
+        {
+            var parameter = parameters[index];
+            var parameterType = parameter.ParameterType;
+
+            if (parameterType.IsInstanceOfType(executionContext))
+            {
+                arguments[index] = executionContext;
+                continue;
+            }
+
+            arguments[index] = executionContext.ServiceProvider.GetService(parameterType);
+            if (arguments[index] is not null)
+            {
+                continue;
+            }
+
+            var isNullable = parameterType.IsValueType
+                ? Nullable.GetUnderlyingType(parameterType) is not null
+                : nullabilityContext.Create(parameter).ReadState == NullabilityState.Nullable;
+
+            if (!isNullable)
+            {
+                throw new InvalidOperationException($"Job '{job.Name}' requires parameter '{parameter.Name}' of type '{parameterType.FullName}', but no matching service or execution context value could be resolved.");
+            }
+        }
+
+        return arguments;
     }
 
     private static bool IsValueTaskOfT(Type type) =>

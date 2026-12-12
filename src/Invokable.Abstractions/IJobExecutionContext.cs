@@ -5,6 +5,8 @@ namespace Invokable
     {
         IJobTask JobTask { get; }
 
+    IServiceProvider ServiceProvider { get; }
+
         DateTime SignalDate { get; }
 
         Dictionary<object, object> Items { get; }
