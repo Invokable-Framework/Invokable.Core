@@ -24,11 +24,12 @@ namespace Invokable.Service
 
             foreach (var executionConditionGroup in ConditionGroups)
             {
-                logger.LogDebug("Checking execution conditions group {ExecutionConditionGroup}.", executionConditionGroup);
+                logger.LogDebug("Processing execution condition group {ExecutionConditionGroup}.", executionConditionGroup.GetType().Name);
 
                 try
                 {
                     await executionConditionGroup.CheckExecutionConditionsAsync(executionConditionContext, cancellationToken);
+                    logger.LogDebug("Execution condition group {ExecutionConditionGroup} completed.", executionConditionGroup.GetType().Name);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -36,7 +37,7 @@ namespace Invokable.Service
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "An error occurred while checking execution conditions group {ExecutionConditionGroup}.", executionConditionGroup);
+                    logger.LogError(ex, "An error occurred while checking execution conditions group {ExecutionConditionGroup}.", executionConditionGroup.GetType().Name);
                     executionConditionContext.SetNotReady($"An error occurred while checking execution conditions group {executionConditionGroup}.");
                     break;
                 }

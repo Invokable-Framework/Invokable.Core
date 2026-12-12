@@ -9,8 +9,11 @@ namespace Invokable
     {
         public JobTask(IJob job)
         {
+            JobTaskId = Guid.NewGuid();
             Job = job;
         }
+
+        public Guid JobTaskId { get; }
 
         public IJob Job { get; }
 

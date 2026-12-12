@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,6 +41,11 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
     {
         var jobTask = new JobTask(job);
+        using var loggingScope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["JobTaskId"] = jobTask.JobTaskId,
+            ["JobName"] = job.Name
+        });
         using var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken);
         var effectiveCancellationToken = linkedCancellationSource?.Token ?? cancellationToken;
         JobExecutionContext? executionContext = null;
@@ -50,6 +56,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             var scopedServiceProvider = serviceScope.ServiceProvider;
             executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
 
+            logger.LogInformation("Job execution started.");
             effectiveCancellationToken.ThrowIfCancellationRequested();
             await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Started, executionContext), effectiveCancellationToken);
 
@@ -64,7 +71,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         catch (OperationCanceledException) when (effectiveCancellationToken.IsCancellationRequested)
         {
             jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled.");
-            logger.LogInformation("Job execution {JobName} was cancelled", jobTask.Job.Name);
+            logger.LogWarning("Job execution was cancelled.");
             if (executionContext is not null)
             {
                 await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Cancelled, executionContext, message: jobTask.Status.Message), CancellationToken.None);
@@ -73,7 +80,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         catch (Exception exception)
         {
             jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
-            logger.LogError(exception, "Job {JobName} failed", jobTask.Job.Name);
+            logger.LogError(exception, "Job execution failed.");
             if (executionContext is not null)
             {
                 await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Failed, executionContext, exception), CancellationToken.None);
@@ -104,6 +111,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private async Task<bool> ProcessExecutionConditionsAsync(JobExecutionContext jobExecutionContext, JobTask jobTask, CancellationToken cancellationToken)
     {
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Checking execution conditions");
+        logger.LogDebug("Processing execution conditions.");
 
         var executionConditionResult = await jobExecutionConditionService.CheckExecutionConditionsAsync(jobExecutionContext, cancellationToken);
 
@@ -114,12 +122,14 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             return false;
         }
 
+        logger.LogDebug("Execution conditions completed successfully.");
         return true;
     }
 
     private async Task ProcessExecutionPipelineAsync(JobExecutionContext jobExecutionContext, JobTask jobTask, CancellationToken cancellationToken)
     {
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Pending, "Execute execution pipeline");
+        logger.LogDebug("Processing execution pipeline.");
 
         await executionPipelineService.ExecuteAsync(
             jobExecutionContext,
@@ -131,6 +141,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     {
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
+        logger.LogDebug("Invoking target method {TargetMethod}.", jobTask.Job.TargetMethod.Name);
 
         var targetObject = targetObjectCacheService.GetTargetObject(jobTask.Job, executionContext.ServiceProvider);
         try
@@ -144,7 +155,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
-        logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
+        logger.LogDebug("Job execution completed successfully.");
     }
 
     private static async Task<object?> InvokeJobAsync(IJob job, object? targetObject, IJobExecutionContext executionContext, CancellationToken cancellationToken)

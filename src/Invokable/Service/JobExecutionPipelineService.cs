@@ -66,15 +66,15 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, 
 
                 try
                 {
+                    logger.LogDebug("Processing execution pipeline step {ExecutionMiddleware}.", current.GetType().Name);
                     await current.InvokeAsync(executionPipelineContext, trackedNext);
-
-                    logger.LogDebug("Executing execution pipeline middleware {ExecutionMiddleware}.", current);
+                    logger.LogDebug("Execution pipeline step {ExecutionMiddleware} completed.", current.GetType().Name);
                 }
                 finally
                 {
                     if (executionPipelineContext.IsStopped)
                     {
-                        logger.LogDebug("Execution pipeline middleware {ExecutionMiddleware} stopped the pipeline: {StopMessage}.", current, executionPipelineContext.StopMessage);
+                        logger.LogDebug("Execution pipeline step {ExecutionMiddleware} stopped the pipeline: {StopMessage}.", current.GetType().Name, executionPipelineContext.StopMessage);
                         await NotifyPipelineStoppedAsync(context, executionPipelineContext.StopMessage, cancellationToken);
                     }
                     else if (!nextCalled)
