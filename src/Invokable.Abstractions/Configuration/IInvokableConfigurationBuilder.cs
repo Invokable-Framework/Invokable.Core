@@ -1,4 +1,5 @@
 ﻿using Invokable.Conditions;
+using Invokable.Factory;
 using Invokable.Pipeline;
 using System.Linq.Expressions;
 
@@ -20,6 +21,9 @@ public interface IInvokableConfigurationBuilder
     IInvokableConfigurationBuilder AddExecutionConditionGroup<TExecutionConditionGroup>()
         where TExecutionConditionGroup : class, IExecutionConditionGroup;
 
-    IInvokableConfigurationBuilder ExecutionMiddleware<TMiddleware>()
+    IInvokableConfigurationBuilder AddExecutionMiddleware<TMiddleware>()
         where TMiddleware : class, IExecutionMiddleware;
+
+    IInvokableConfigurationBuilder AddJobFeatureFactory<T>()
+        where T : class, IJobFeatureFactory;
 }

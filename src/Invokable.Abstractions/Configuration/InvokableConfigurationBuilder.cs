@@ -1,4 +1,5 @@
 ﻿using Invokable.Conditions;
+using Invokable.Factory;
 using Invokable.Pipeline;
 using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,11 +65,18 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
         return this;
     }
 
-    public IInvokableConfigurationBuilder ExecutionMiddleware<TMiddleware>()
+    public IInvokableConfigurationBuilder AddExecutionMiddleware<TMiddleware>()
         where TMiddleware : class, IExecutionMiddleware
     {
         services.AddSingleton<IExecutionMiddleware, TMiddleware>();
 
+        return this;
+    }
+
+    public IInvokableConfigurationBuilder AddJobFeatureFactory<T>()
+        where T : class, IJobFeatureFactory
+    {
+        services.AddSingleton<IJobFeatureFactory, T>();
         return this;
     }
 }

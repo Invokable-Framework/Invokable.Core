@@ -9,6 +9,6 @@ namespace Invokable
     {
         public string Name { get; internal set; } = Id;
 
-        public IReadOnlyDictionary<object, object?> Features { get; internal set; }
+        public IReadOnlyDictionary<object, object?> Features { get; internal set; } = new Dictionary<object, object?>();
     }
 }
