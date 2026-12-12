@@ -1,5 +1,7 @@
-﻿using Invokable.Factory;
+﻿using Invokable.Exceptions;
+using Invokable.Factory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -17,14 +19,16 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IJobExecutionConditionService jobExecutionConditionService;
     private readonly IJobExecutionPipelineService executionPipelineService;
     private readonly IJobTargetObjectCacheService targetObjectCacheService;
+    private readonly IHostApplicationLifetime? applicationLifetime;
 
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService)
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IHostApplicationLifetime? applicationLifetime = null)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
         this.jobExecutionConditionService = jobExecutionConditionService;
         this.executionPipelineService = executionPipelineService;
         this.targetObjectCacheService = targetObjectCacheService;
+        this.applicationLifetime = applicationLifetime;
     }
 
     public IJobTask Execute(IJob job)
@@ -35,23 +39,25 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
     {
         var jobTask = new JobTask(job);
-
-        await using var serviceScope = serviceScopeFactory.CreateAsyncScope();
-        var scopedServiceProvider = serviceScope.ServiceProvider;
-        var jobExecutionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (!await ProcessExecutionConditionsAsync(jobExecutionContext, jobTask, cancellationToken))
-        {
-            return jobTask;
-        }
+        using var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken);
+        var effectiveCancellationToken = linkedCancellationSource?.Token ?? cancellationToken;
 
         try
         {
-            await ProcessExecutionPipelineAsync(jobExecutionContext, jobTask, cancellationToken);
+            await using var serviceScope = serviceScopeFactory.CreateAsyncScope();
+            var scopedServiceProvider = serviceScope.ServiceProvider;
+            var jobExecutionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
+
+            effectiveCancellationToken.ThrowIfCancellationRequested();
+
+            if (!await ProcessExecutionConditionsAsync(jobExecutionContext, jobTask, effectiveCancellationToken))
+            {
+                return jobTask;
+            }
+
+            await ProcessExecutionPipelineAsync(jobExecutionContext, jobTask, effectiveCancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (effectiveCancellationToken.IsCancellationRequested)
         {
             jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled.");
             logger.LogInformation("Job execution {JobName} was cancelled", jobTask.Job.Name);
@@ -63,6 +69,16 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
 
         return jobTask;
+    }
+
+    private CancellationTokenSource? CreateLinkedCancellationSource(CancellationToken cancellationToken)
+    {
+        if (applicationLifetime is null)
+        {
+            return null;
+        }
+
+        return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, applicationLifetime.ApplicationStopping);
     }
 
     private async Task<bool> ProcessExecutionConditionsAsync(JobExecutionContext jobExecutionContext, JobTask jobTask, CancellationToken cancellationToken)
@@ -120,7 +136,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
         try
         {
-            invocationResult = job.TargetMethod.Invoke(targetObject, ResolveParameters(job, executionContext));
+            invocationResult = job.TargetMethod.Invoke(targetObject, ResolveParameters(job, executionContext, cancellationToken));
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {
@@ -151,7 +167,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         return invocationResult;
     }
 
-    private static object?[] ResolveParameters(IJob job, IJobExecutionContext executionContext)
+    private static object?[] ResolveParameters(IJob job, IJobExecutionContext executionContext, CancellationToken cancellationToken)
     {
         var parameters = job.TargetMethod.GetParameters();
         if (parameters.Length == 0)
@@ -173,6 +189,12 @@ public class JobTaskExecutionService : IJobTaskExecutionService
                 continue;
             }
 
+            if (parameterType == typeof(CancellationToken))
+            {
+                arguments[index] = cancellationToken;
+                continue;
+            }
+
             arguments[index] = executionContext.ServiceProvider.GetService(parameterType);
             if (arguments[index] is not null)
             {
@@ -185,7 +207,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
             if (!isNullable)
             {
-                throw new InvalidOperationException($"Job '{job.Name}' requires parameter '{parameter.Name}' of type '{parameterType.FullName}', but no matching service or execution context value could be resolved.");
+                throw new JobParameterResolutionException(parameter.Name ?? $"Parameter{index}", parameterType, job.TargetMethod);
             }
         }
 

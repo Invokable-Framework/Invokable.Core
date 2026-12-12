@@ -1,4 +1,5 @@
 using Invokable.Configuration;
+using Invokable.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Concurrent;
 
@@ -64,16 +65,17 @@ public sealed class JobTargetObjectCacheService : IJobTargetObjectCacheService, 
         var targetType = job.TargetMethod.DeclaringType;
         if (targetType is null || targetType.IsInterface || targetType.IsAbstract)
         {
-            throw new InvalidOperationException($"Target object for job '{job.Name}' cannot be created because the target method does not declare a concrete target type.");
+            var reason = new InvalidOperationException($"Target object for job '{job.Name}' does not declare a concrete target type.");
+            throw new TargetObjectCreationException(targetType ?? typeof(object), job.Name, reason);
         }
 
         try
         {
             return ActivatorUtilities.CreateInstance(serviceProvider, targetType);
         }
-        catch (Exception exception) when (exception is MissingMethodException or MemberAccessException or InvalidOperationException)
+        catch (Exception exception)
         {
-            throw new InvalidOperationException($"Target object of type '{targetType.FullName}' for job '{job.Name}' could not be created from the service provider.", exception);
+            throw new TargetObjectCreationException(targetType, job.Name, exception);
         }
     }
 

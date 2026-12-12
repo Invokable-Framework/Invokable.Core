@@ -1,4 +1,5 @@
 using Invokable.Configuration;
+using Invokable.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -65,9 +66,12 @@ public class JobTargetObjectCacheServiceTests
         var serviceProvider = Mock.Of<IServiceProvider>();
         using var cache = new JobTargetObjectCacheService(serviceProvider);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => cache.GetTargetObject(job, serviceProvider));
+        var exception = Assert.Throws<TargetObjectCreationException>(() => cache.GetTargetObject(job, serviceProvider));
 
-        Assert.That(exception!.Message, Does.Contain(nameof(MissingDependencyTarget)));
+        Assert.That(exception!.TargetType, Is.EqualTo(typeof(MissingDependencyTarget)));
+        Assert.That(exception.JobName, Is.EqualTo(job.Name));
+        Assert.That(exception.InnerException, Is.Not.Null);
+        Assert.That(exception.Message, Does.Contain(nameof(MissingDependencyTarget)));
     }
 
     [Test]

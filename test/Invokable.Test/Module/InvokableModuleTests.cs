@@ -1,4 +1,5 @@
 using Invokable.Configuration;
+using Invokable.Exceptions;
 using Invokable.Module;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -31,7 +32,7 @@ public class InvokableModuleTests
         var builder = new InvokableConfigurationBuilder(services);
         builder.AddInvokableModule<TestModule>();
         builder.AddInvokableModule<DuplicateNameModule>();
-        var exception = Assert.Throws<InvalidOperationException>(() => CreateManager(services));
+        var exception = Assert.Throws<InvokableConfigurationException>(() => CreateManager(services));
 
         Assert.That(exception!.Message, Does.Contain("already registered"));
     }

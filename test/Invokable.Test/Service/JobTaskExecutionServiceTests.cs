@@ -1,6 +1,7 @@
 using Invokable.Conditions;
 using Invokable.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -213,7 +214,78 @@ public class JobTaskExecutionServiceTests
         Assert.That(result.Result, Is.SameAs(dependency));
     }
 
-    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null)
+    [Test]
+    public async Task ExecuteAsync_returns_cancelled_task_when_cancellation_is_requested_before_execution()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+        var service = CreateService();
+
+        var result = (JobTask)await service.ExecuteAsync(
+            new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!),
+            cancellationSource.Token);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+        Assert.That(result.Status.Message, Is.EqualTo("Job execution was cancelled."));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_returns_cancelled_task_when_application_is_stopping()
+    {
+        using var applicationStoppingSource = new CancellationTokenSource();
+        var applicationLifetime = new Mock<IHostApplicationLifetime>();
+        applicationLifetime.SetupGet(item => item.ApplicationStopping).Returns(applicationStoppingSource.Token);
+        var service = CreateService(applicationLifetime: applicationLifetime.Object);
+        applicationStoppingSource.Cancel();
+
+        var result = (JobTask)await service.ExecuteAsync(
+            new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
+    [Test]
+    public void Execute_injects_the_effective_cancellation_token_into_the_target_method()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.CaptureCancellationToken))!);
+        var service = CreateService();
+
+        var result = (JobTask)service.ExecuteAsync(job, cancellationSource.Token).GetAwaiter().GetResult();
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(target.ReceivedCancellationToken, Is.EqualTo(cancellationSource.Token));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_cancels_running_job_when_application_is_stopping()
+    {
+        using var applicationStoppingSource = new CancellationTokenSource();
+        var applicationLifetime = new Mock<IHostApplicationLifetime>();
+        applicationLifetime.SetupGet(item => item.ApplicationStopping).Returns(applicationStoppingSource.Token);
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(
+            executionPipelineServiceOverride: pipeline.Object,
+            applicationLifetime: applicationLifetime.Object);
+        var execution = service.ExecuteAsync(
+            new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilCancelled))!));
+
+        await target.Started.Task;
+        applicationStoppingSource.Cancel();
+        var result = (JobTask)await execution;
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -238,8 +310,9 @@ public class JobTaskExecutionServiceTests
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactoryOverride ?? scopeFactory.Object,
             executionConditionService.Object,
-            executionPipelineService.Object,
-            targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
+            executionPipelineServiceOverride ?? executionPipelineService.Object,
+            targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
+            applicationLifetime);
     }
 
     private sealed class DependencyTarget
@@ -260,6 +333,7 @@ public class JobTaskExecutionServiceTests
     private sealed class TestTarget
     {
         public bool WasCalled { get; private set; }
+        public CancellationToken ReceivedCancellationToken { get; private set; }
 
         public void Run()
         {
@@ -278,6 +352,17 @@ public class JobTaskExecutionServiceTests
             return Task.FromResult("async-result");
         }
 
+        public async Task RunUntilCancelled(CancellationToken cancellationToken)
+        {
+            Started.TrySetResult(true);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        public void CaptureCancellationToken(CancellationToken cancellationToken)
+        {
+            ReceivedCancellationToken = cancellationToken;
+        }
+
         public string RunWithDependencies(IJobExecutionContext context, TestDependency dependency, string? optionalValue)
         {
             WasCalled = true;
@@ -294,6 +379,8 @@ public class JobTaskExecutionServiceTests
         public IJobExecutionContext? ReceivedContext { get; private set; }
 
         public TestDependency? Dependency { get; private set; }
+
+        public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed class TestDependency

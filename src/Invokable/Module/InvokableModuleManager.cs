@@ -1,3 +1,4 @@
+using Invokable.Exceptions;
 using Invokable.Module;
 
 namespace Invokable;
@@ -17,12 +18,12 @@ public sealed class InvokableModuleManager : IInvokableModuleManager
             var module = registration.Module;
             if (string.IsNullOrWhiteSpace(module.Name))
             {
-                throw new InvalidOperationException("Invokable modules must have a non-empty name.");
+                throw new InvokableConfigurationException("Invokable modules must have a non-empty name.");
             }
 
             if (!registeredModules.TryAdd(module.Name, module))
             {
-                throw new InvalidOperationException($"Invokable module '{module.Name}' is already registered.");
+                throw new InvokableConfigurationException($"Invokable module '{module.Name}' is already registered.");
             }
         }
 
