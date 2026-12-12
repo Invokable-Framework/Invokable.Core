@@ -16,13 +16,15 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IServiceScopeFactory serviceScopeFactory;
     private readonly IJobExecutionConditionService jobExecutionConditionService;
     private readonly IJobExecutionPipelineService executionPipelineService;
+    private readonly IJobTargetObjectCacheService targetObjectCacheService;
 
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService)
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
         this.jobExecutionConditionService = jobExecutionConditionService;
         this.executionPipelineService = executionPipelineService;
+        this.targetObjectCacheService = targetObjectCacheService;
     }
 
     public IJobTask Execute(IJob job)
@@ -94,14 +96,22 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
 
-        jobTask.Result = await InvokeJobAsync(jobTask.Job, executionContext, cancellationToken);
+        var targetObject = targetObjectCacheService.GetTargetObject(jobTask.Job, executionContext.ServiceProvider);
+        try
+        {
+            jobTask.Result = await InvokeJobAsync(jobTask.Job, targetObject, executionContext, cancellationToken);
+        }
+        finally
+        {
+            targetObjectCacheService.ReleaseTargetObject(jobTask.Job, targetObject);
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
         logger.LogInformation("Job execution {JobName} completed successfully", jobTask.Job.Name);
     }
 
-    private static async Task<object?> InvokeJobAsync(IJob job, IJobExecutionContext executionContext, CancellationToken cancellationToken)
+    private static async Task<object?> InvokeJobAsync(IJob job, object? targetObject, IJobExecutionContext executionContext, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(executionContext);
@@ -110,7 +120,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
         try
         {
-            invocationResult = job.TargetMethod.Invoke(job.TargetObject, ResolveParameters(job, executionContext));
+            invocationResult = job.TargetMethod.Invoke(targetObject, ResolveParameters(job, executionContext));
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)
         {

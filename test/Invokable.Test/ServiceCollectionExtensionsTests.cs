@@ -19,6 +19,7 @@ public class ServiceCollectionExtensionsTests
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobService) && descriptor.ImplementationType == typeof(JobService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskService) && descriptor.ImplementationType == typeof(JobTaskService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskExecutionService) && descriptor.ImplementationType == typeof(JobTaskExecutionService)), Is.True);
+        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTargetObjectCacheService) && descriptor.ImplementationType == typeof(JobTargetObjectCacheService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobExecutionConditionService) && descriptor.ImplementationType == typeof(JobExecutionConditionService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobExecutionPipelineService) && descriptor.ImplementationType == typeof(JobExecutionPipelineService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IExecutionConditionGroup) && descriptor.ImplementationType == typeof(ExecutionConditionGroup)), Is.True);
@@ -48,6 +49,7 @@ public class ServiceCollectionExtensionsTests
             typeof(IJobService),
             typeof(IJobTaskService),
             typeof(IJobTaskExecutionService),
+            typeof(IJobTargetObjectCacheService),
             typeof(IJobExecutionConditionService),
             typeof(IJobExecutionPipelineService),
             typeof(IExecutionConditionGroup)

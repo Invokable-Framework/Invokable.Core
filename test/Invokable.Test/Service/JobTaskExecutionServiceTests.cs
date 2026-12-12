@@ -1,4 +1,5 @@
 using Invokable.Conditions;
+using Invokable.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -34,7 +35,8 @@ public class JobTaskExecutionServiceTests
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
             executionConditionService.Object,
-            executionPipelineService.Object);
+            executionPipelineService.Object,
+            new JobTargetObjectCacheService(serviceProvider.Object));
 
         var result = service.Execute(job);
 
@@ -63,7 +65,8 @@ public class JobTaskExecutionServiceTests
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
             executionConditionService.Object,
-            executionPipelineService);
+            executionPipelineService,
+            new JobTargetObjectCacheService(serviceProvider.Object));
 
         var result = (JobTask)service.Execute(job);
 
@@ -98,7 +101,8 @@ public class JobTaskExecutionServiceTests
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
             executionConditionService.Object,
-            executionPipelineService.Object);
+            executionPipelineService.Object,
+            new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
 
         var result = (JobTask)await service.ExecuteAsync(job);
 
@@ -164,7 +168,52 @@ public class JobTaskExecutionServiceTests
         Assert.That(target.WasCalled, Is.False);
     }
 
-    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null)
+    [Test]
+    public void Execute_creates_a_new_target_object_for_each_scoped_execution()
+    {
+        var method = typeof(CacheTarget).GetMethod(nameof(CacheTarget.GetInstanceId))!;
+        var job = new Job("job-1", null, method, TargetObjectLifetime.Scoped);
+        var service = CreateService();
+
+        var firstResult = (JobTask)service.Execute(job);
+        var secondResult = (JobTask)service.Execute(job);
+
+        Assert.That(firstResult.Result, Is.Not.EqualTo(secondResult.Result));
+    }
+
+    [Test]
+    public void Execute_reuses_the_same_target_object_for_each_singleton_execution()
+    {
+        var method = typeof(CacheTarget).GetMethod(nameof(CacheTarget.GetInstanceId))!;
+        var job = new Job("job-1", null, method, TargetObjectLifetime.Singleton);
+        var service = CreateService();
+
+        var firstResult = (JobTask)service.Execute(job);
+        var secondResult = (JobTask)service.Execute(job);
+
+        Assert.That(secondResult.Result, Is.EqualTo(firstResult.Result));
+    }
+
+    [Test]
+    public void Execute_creates_target_object_with_constructor_dependencies_from_root_service_provider()
+    {
+        var dependency = new TestDependency();
+        var rootServiceProvider = new Mock<IServiceProvider>();
+        rootServiceProvider
+            .Setup(item => item.GetService(typeof(TestDependency)))
+            .Returns(dependency);
+        var method = typeof(DependencyTarget).GetMethod(nameof(DependencyTarget.GetDependency))!;
+        var job = new Job("job-1", null, method, TargetObjectLifetime.Singleton);
+        var cache = new JobTargetObjectCacheService(rootServiceProvider.Object);
+        var service = CreateService(targetObjectCacheService: cache);
+
+        var result = (JobTask)service.Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(result.Result, Is.SameAs(dependency));
+    }
+
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -189,7 +238,23 @@ public class JobTaskExecutionServiceTests
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactoryOverride ?? scopeFactory.Object,
             executionConditionService.Object,
-            executionPipelineService.Object);
+            executionPipelineService.Object,
+            targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
+    }
+
+    private sealed class DependencyTarget
+    {
+        private readonly TestDependency dependency;
+
+        public DependencyTarget(TestDependency dependency)
+        {
+            this.dependency = dependency;
+        }
+
+        public TestDependency GetDependency()
+        {
+            return dependency;
+        }
     }
 
     private sealed class TestTarget
@@ -233,6 +298,17 @@ public class JobTaskExecutionServiceTests
 
     private sealed class TestDependency
     {
+    }
+
+    private sealed class CacheTarget
+    {
+        private static int nextInstanceId;
+        private readonly int instanceId = Interlocked.Increment(ref nextInstanceId);
+
+        public int GetInstanceId()
+        {
+            return instanceId;
+        }
     }
 
     private interface IMissingDependency

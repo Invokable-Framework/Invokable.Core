@@ -1,0 +1,153 @@
+using Invokable.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+
+namespace Invokable.Service;
+
+public class JobTargetObjectCacheServiceTests
+{
+    [Test]
+    public void GetTargetObject_returns_explicit_target_without_taking_ownership()
+    {
+        var target = new DisposableTarget();
+        var job = CreateJob<DisposableTarget>(target, TargetObjectLifetime.Singleton, nameof(DisposableTarget.GetValue));
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>());
+
+        var result = cache.GetTargetObject(job, Mock.Of<IServiceProvider>());
+        cache.ReleaseTargetObject(job, result);
+
+        Assert.That(result, Is.SameAs(target));
+        Assert.That(target.DisposeCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ReleaseTargetObject_disposes_scoped_target()
+    {
+        var job = CreateJob<DisposableTarget>(null, TargetObjectLifetime.Scoped, nameof(DisposableTarget.GetValue));
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>());
+
+        var target = (DisposableTarget)cache.GetTargetObject(job, Mock.Of<IServiceProvider>())!;
+        cache.ReleaseTargetObject(job, target);
+
+        Assert.That(target.DisposeCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Dispose_disposes_created_singleton_once()
+    {
+        var job = CreateJob<DisposableTarget>(null, TargetObjectLifetime.Singleton, nameof(DisposableTarget.GetValue));
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>());
+
+        var target = (DisposableTarget)cache.GetTargetObject(job, Mock.Of<IServiceProvider>())!;
+        cache.ReleaseTargetObject(job, target);
+        cache.Dispose();
+        cache.Dispose();
+
+        Assert.That(target.DisposeCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void GetTargetObject_returns_null_for_static_method()
+    {
+        var method = typeof(StaticTarget).GetMethod(nameof(StaticTarget.Run))!;
+        var job = new Job("job-1", null, method, TargetObjectLifetime.Scoped);
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>());
+
+        var result = cache.GetTargetObject(job, Mock.Of<IServiceProvider>());
+
+        Assert.That(result, Is.Null);
+    }
+
+    [Test]
+    public void GetTargetObject_fails_when_constructor_dependency_cannot_be_resolved()
+    {
+        var job = CreateJob<MissingDependencyTarget>(null, TargetObjectLifetime.Scoped, nameof(MissingDependencyTarget.GetValue));
+        var serviceProvider = Mock.Of<IServiceProvider>();
+        using var cache = new JobTargetObjectCacheService(serviceProvider);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => cache.GetTargetObject(job, serviceProvider));
+
+        Assert.That(exception!.Message, Does.Contain(nameof(MissingDependencyTarget)));
+    }
+
+    [Test]
+    public void GetTargetObject_uses_the_provider_of_each_scoped_execution()
+    {
+        var firstDependency = new TestDependency("first");
+        var secondDependency = new TestDependency("second");
+        var firstProvider = CreateProvider(firstDependency);
+        var secondProvider = CreateProvider(secondDependency);
+        var job = CreateJob<ScopedDependencyTarget>(null, TargetObjectLifetime.Scoped, nameof(ScopedDependencyTarget.GetDependency));
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>());
+
+        var firstTarget = (ScopedDependencyTarget)cache.GetTargetObject(job, firstProvider.Object)!;
+        var secondTarget = (ScopedDependencyTarget)cache.GetTargetObject(job, secondProvider.Object)!;
+
+        Assert.That(firstTarget.Dependency, Is.SameAs(firstDependency));
+        Assert.That(secondTarget.Dependency, Is.SameAs(secondDependency));
+        cache.ReleaseTargetObject(job, firstTarget);
+        cache.ReleaseTargetObject(job, secondTarget);
+    }
+
+    private static Job CreateJob<TTarget>(object? targetObject, TargetObjectLifetime lifetime, string methodName)
+    {
+        return new Job(
+            "job-1",
+            targetObject,
+            typeof(TTarget).GetMethod(methodName)!,
+            lifetime);
+    }
+
+    private static Mock<IServiceProvider> CreateProvider(TestDependency dependency)
+    {
+        var provider = new Mock<IServiceProvider>();
+        provider.Setup(item => item.GetService(typeof(TestDependency))).Returns(dependency);
+        return provider;
+    }
+
+    private sealed class DisposableTarget : IDisposable
+    {
+        public int DisposeCount { get; private set; }
+
+        public string GetValue() => "value";
+
+        public void Dispose()
+        {
+            DisposeCount++;
+        }
+    }
+
+    private static class StaticTarget
+    {
+        public static void Run()
+        {
+        }
+    }
+
+    private sealed class MissingDependencyTarget
+    {
+        public MissingDependencyTarget(IMissingDependency dependency)
+        {
+        }
+
+        public string GetValue() => "value";
+    }
+
+    private sealed class ScopedDependencyTarget
+    {
+        public ScopedDependencyTarget(TestDependency dependency)
+        {
+            Dependency = dependency;
+        }
+
+        public TestDependency Dependency { get; }
+
+        public TestDependency GetDependency() => Dependency;
+    }
+
+    private sealed record TestDependency(string Value);
+
+    private interface IMissingDependency
+    {
+    }
+}

@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IJobTaskService, JobTaskService>();
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
+        services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();
         services.AddSingleton<IJobExecutionConditionService, JobExecutionConditionService>();
         services.AddSingleton<IJobExecutionPipelineService, JobExecutionPipelineService>();
         services.AddSingleton<IExecutionConditionGroup, ExecutionConditionGroup>();

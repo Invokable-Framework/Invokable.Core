@@ -11,5 +11,7 @@ public sealed record JobDescription(string Id, object? TargetObject, MethodInfo 
 
     public string Name { get; internal set; } = Id;
 
+    public TargetObjectLifetime TargetObjectLifetime { get; internal set; } = TargetObject is null ? TargetObjectLifetime.Scoped : TargetObjectLifetime.Singleton;
+
     public Dictionary<object, object?> Features { get; set; } = new Dictionary<object, object?>();
 }
