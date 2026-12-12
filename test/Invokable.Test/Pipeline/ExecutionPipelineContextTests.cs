@@ -22,4 +22,17 @@ public class ExecutionPipelineContextTests
 
         Assert.Throws<ArgumentException>(() => context.Stop(" "));
     }
+
+    [Test]
+    public void Items_references_items_from_execution_context()
+    {
+        var items = new Dictionary<object, object>();
+        var executionContext = Mock.Of<IJobExecutionContext>(item => item.Items == items);
+        var context = new ExecutionPipelineContext(executionContext);
+
+        context.Items["key"] = "value";
+
+        Assert.That(context.Items, Is.SameAs(items));
+        Assert.That(items["key"], Is.EqualTo("value"));
+    }
 }

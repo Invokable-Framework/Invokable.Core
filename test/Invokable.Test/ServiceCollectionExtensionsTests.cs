@@ -35,4 +35,26 @@ public class ServiceCollectionExtensionsTests
 
         Assert.That(called, Is.True);
     }
+
+    [Test]
+    public void AddInvokable_registers_services_as_singletons()
+    {
+        var services = new ServiceCollection();
+        services.AddInvokable();
+
+        var serviceTypes = new[]
+        {
+            typeof(IJobFactory),
+            typeof(IJobService),
+            typeof(IJobTaskService),
+            typeof(IJobTaskExecutionService),
+            typeof(IJobExecutionConditionService),
+            typeof(IJobExecutionPipelineService),
+            typeof(IExecutionConditionGroup)
+        };
+
+        Assert.That(
+            services.Where(item => serviceTypes.Contains(item.ServiceType)).All(item => item.Lifetime == ServiceLifetime.Singleton),
+            Is.True);
+    }
 }

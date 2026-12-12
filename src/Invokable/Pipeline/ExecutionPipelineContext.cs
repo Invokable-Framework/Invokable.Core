@@ -11,6 +11,8 @@ namespace Invokable.Pipeline
 
         public IJobExecutionContext Context { get; }
 
+        public Dictionary<object, object> Items { get { return Context.Items; } }
+
         public bool IsStopped { get; private set; }
 
         public string? StopMessage { get; private set; }

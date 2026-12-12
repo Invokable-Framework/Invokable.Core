@@ -15,5 +15,7 @@ namespace Invokable
         public IServiceProvider ServiceProvider { get; }
 
         public DateTime SignalDate { get; }
+
+        public Dictionary<object, object> Items { get; } = new();
     }
 }
