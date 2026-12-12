@@ -11,6 +11,8 @@ using System.Threading.Tasks;
 
 namespace Invokable.Service;
 
+/// <summary>Creates runtime jobs and delegates their execution to the configured task service.</summary>
+/// <remarks>The service rejects duplicate job identifiers within its lifetime.</remarks>
 public sealed class JobService : IJobService
 {
     private readonly Dictionary<string, IJob> _jobs = new Dictionary<string, IJob>();
@@ -18,6 +20,10 @@ public sealed class JobService : IJobService
     private readonly IJobFactory jobFactory;
     private readonly IJobTaskService jobTaskService;
 
+    /// <summary>Creates a job service.</summary>
+    /// <param name="logger">The logger used for job-service diagnostics.</param>
+    /// <param name="jobFactory">Creates runtime jobs from descriptions.</param>
+    /// <param name="jobTaskService">Executes created jobs.</param>
     public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService)
     {
         this.logger = logger;
@@ -25,6 +31,9 @@ public sealed class JobService : IJobService
         this.jobTaskService = jobTaskService;
     }
 
+    /// <inheritdoc />
+    /// <param name="jobDescription">The description from which the runtime job is created.</param>
+    /// <returns>The newly registered job.</returns>
     public IJob Add(JobDescription jobDescription)
     {
         if (_jobs.ContainsKey(jobDescription.Id))
@@ -39,6 +48,11 @@ public sealed class JobService : IJobService
         return job;
     }
 
+    /// <inheritdoc />
+    /// <typeparam name="T">The target-object type used by the selector.</typeparam>
+    /// <param name="targetDelegate">Selects the method to invoke without executing it.</param>
+    /// <param name="configure">Optional job-description configuration.</param>
+    /// <returns>The newly registered job.</returns>
     public IJob Add<T>(Func<T, Delegate> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
         var targetMethod = targetDelegate.Method;
@@ -48,6 +62,10 @@ public sealed class JobService : IJobService
         return Add(jobDescription);
     }
 
+    /// <inheritdoc />
+    /// <param name="targetDelegate">The delegate whose target object and method define the job.</param>
+    /// <param name="configure">Optional job-description configuration.</param>
+    /// <returns>The newly registered job.</returns>
     public IJob Add(Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
         var targetObject = targetDelegate.Target;
@@ -58,6 +76,11 @@ public sealed class JobService : IJobService
         return Add(jobDescription);
     }
 
+    /// <inheritdoc />
+    /// <typeparam name="T">The target-object type referenced by the expression.</typeparam>
+    /// <param name="targetDelegate">Selects the method to invoke without executing it.</param>
+    /// <param name="configure">Optional job-description configuration.</param>
+    /// <returns>The newly registered job.</returns>
     public IJob Add<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
         var targetMethod = ResolveMethodCall(targetDelegate) ?? throw new InvalidOperationException("Could not resolve method from expression.");
@@ -67,11 +90,18 @@ public sealed class JobService : IJobService
         return Add(jobDescription);
     }
 
+    /// <inheritdoc />
+    /// <param name="job">The job to execute.</param>
+    /// <returns>The completed execution task.</returns>
     public IJobTask Execute(IJob job)
     {
         return jobTaskService.Execute(job);
     }
 
+    /// <inheritdoc />
+    /// <param name="job">The job to execute.</param>
+    /// <param name="cancellationToken">A token that can cancel execution.</param>
+    /// <returns>A task producing the final job task.</returns>
     public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
     {
         return jobTaskService.ExecuteAsync(job, cancellationToken);

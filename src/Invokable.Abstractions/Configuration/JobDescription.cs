@@ -5,13 +5,22 @@ using System.Text;
 
 namespace Invokable.Configuration;
 
+/// <summary>Describes the target method and options used to create a runtime job.</summary>
+/// <param name="Id">The initial identifier assigned to the job.</param>
+/// <param name="TargetObject">An optional explicit target instance; when null, Invokable.Core creates one.</param>
+/// <param name="TargetMethod">The reflected method that will be invoked.</param>
+/// <remarks>The description is used during configuration; the runtime job is created later by <see cref="Invokable.Factory.IJobFactory"/>.</remarks>
 public sealed record JobDescription(string Id, object? TargetObject, MethodInfo TargetMethod)
 {
+    /// <summary>Gets or sets the stable identifier used to register the job.</summary>
     public string Id { get; internal set; } = Id;
 
+    /// <summary>Gets or sets the human-readable name used by logs and status messages.</summary>
     public string Name { get; internal set; } = Id;
 
+    /// <summary>Gets or sets how an automatically created target object is reused.</summary>
     public TargetObjectLifetime TargetObjectLifetime { get; internal set; } = TargetObject is null ? TargetObjectLifetime.Scoped : TargetObjectLifetime.Singleton;
 
+    /// <summary>Gets the feature descriptions attached to this job.</summary>
     public Dictionary<object, object?> Features { get; set; } = new Dictionary<object, object?>();
 }

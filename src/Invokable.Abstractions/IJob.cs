@@ -6,16 +6,22 @@ using Invokable.Configuration;
 
 namespace Invokable
 {
+    /// <summary>Describes a method that can be executed by Invokable.Core.</summary>
     public interface IJob
     {
+        /// <summary>Gets the stable identifier of the job definition.</summary>
         string Id { get; }
 
+        /// <summary>Gets the explicitly supplied target object, if one exists.</summary>
         object? TargetObject { get; }
 
+        /// <summary>Gets the lifetime used when Invokable.Core creates the target object.</summary>
         TargetObjectLifetime TargetObjectLifetime { get; }
 
+        /// <summary>Gets the reflected method that is invoked for this job.</summary>
         MethodInfo TargetMethod { get; }
 
+        /// <summary>Gets the display name used in status messages and logs.</summary>
         string Name { get; }
     }
 }

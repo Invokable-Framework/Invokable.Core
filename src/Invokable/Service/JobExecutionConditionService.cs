@@ -6,18 +6,27 @@ using System.Threading.Tasks;
 
 namespace Invokable.Service
 {
+    /// <summary>Default service for evaluating execution condition groups.</summary>
     public class JobExecutionConditionService : IJobExecutionConditionService, IExecutionConditionCatalog
     {
         private readonly ILogger<JobExecutionConditionService> logger;
 
+        /// <summary>Creates a condition service for the supplied condition groups.</summary>
+        /// <param name="logger">The logger used for evaluation diagnostics.</param>
+        /// <param name="conditionGroups">The groups evaluated before a job starts.</param>
         public JobExecutionConditionService(ILogger<JobExecutionConditionService> logger, IEnumerable<IExecutionConditionGroup> conditionGroups)
         {
             this.logger = logger;
             ConditionGroups = conditionGroups?.ToArray() ?? throw new ArgumentNullException(nameof(conditionGroups));
         }
 
+        /// <inheritdoc />
         public IReadOnlyCollection<IExecutionConditionGroup> ConditionGroups { get; }
 
+        /// <inheritdoc />
+        /// <param name="context">The job context passed to each condition group.</param>
+        /// <param name="cancellationToken">A token that can cancel condition processing.</param>
+        /// <returns>The combined condition result.</returns>
         public async Task<ExecutionConditionResult> CheckExecutionConditionsAsync(IJobExecutionContext context, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();

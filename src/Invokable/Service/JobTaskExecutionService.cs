@@ -12,6 +12,8 @@ using System.Threading.Tasks;
 
 namespace Invokable.Service;
 
+/// <summary>Executes jobs, resolves their dependencies, and records the complete execution lifecycle.</summary>
+/// <remarks>The service links caller cancellation with application shutdown when a host lifetime is available.</remarks>
 public class JobTaskExecutionService : IJobTaskExecutionService
 {
     private readonly ILogger<JobTaskExecutionService> logger;
@@ -22,6 +24,14 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IHostApplicationLifetime? applicationLifetime;
     private readonly IInvokableEventPublisher? eventPublisher;
 
+    /// <summary>Creates a job-task execution service.</summary>
+    /// <param name="logger">The logger receiving lifecycle and failure information.</param>
+    /// <param name="serviceScopeFactory">Creates the scope used by each job execution.</param>
+    /// <param name="jobExecutionConditionService">Evaluates conditions before the target method runs.</param>
+    /// <param name="executionPipelineService">Runs the configured middleware pipeline.</param>
+    /// <param name="targetObjectCacheService">Creates and releases target objects according to job lifetime settings.</param>
+    /// <param name="applicationLifetime">Optional host lifetime used to cancel work during shutdown.</param>
+    /// <param name="eventPublisher">Optional publisher for lifecycle events.</param>
     public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
     {
         this.logger = logger;
@@ -33,11 +43,18 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         this.eventPublisher = eventPublisher;
     }
 
+    /// <inheritdoc />
+    /// <param name="job">The job to execute synchronously.</param>
+    /// <returns>The task containing the final execution state and result.</returns>
     public IJobTask Execute(IJob job)
     {
         return ExecuteAsync(job).GetAwaiter().GetResult();
     }
 
+    /// <inheritdoc />
+    /// <param name="job">The job whose conditions, pipeline, and target method are executed.</param>
+    /// <param name="cancellationToken">A token that cancels execution before or during asynchronous work.</param>
+    /// <returns>A task containing the final execution state, result, timestamps, and status.</returns>
     public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
     {
         var jobTask = new JobTask(job, DateTime.UtcNow);
@@ -54,7 +71,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         {
             await using var serviceScope = serviceScopeFactory.CreateAsyncScope();
             var scopedServiceProvider = serviceScope.ServiceProvider;
-            executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, DateTime.UtcNow);
+            executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, jobTask.SignalDate);
 
             effectiveCancellationToken.ThrowIfCancellationRequested();
             jobTask.StartDate = DateTime.UtcNow;

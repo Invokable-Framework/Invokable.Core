@@ -7,17 +7,24 @@ using System.Text;
 
 namespace Invokable.Factory
 {
+    /// <summary>Builds runtime jobs and materializes their configured features.</summary>
     public class JobFactory : IJobFactory
     {
         private readonly ILogger<JobFactory> logger;
         private readonly IEnumerable<IJobFeatureFactory> featureFactories;
 
+        /// <summary>Creates a job factory.</summary>
+        /// <param name="logger">The logger used for feature-creation diagnostics.</param>
+        /// <param name="featureFactories">Factories used to materialize configured features.</param>
         public JobFactory(ILogger<JobFactory> logger, IEnumerable<IJobFeatureFactory> featureFactories)
         {
             this.logger = logger;
             this.featureFactories = featureFactories;
         }
 
+        /// <inheritdoc />
+        /// <param name="jobDescription">The description containing target and feature configuration.</param>
+        /// <returns>A runtime job with immutable feature metadata.</returns>
         public IJob CreateJob(JobDescription jobDescription)
         {
             var job = new Job(jobDescription.Id, jobDescription.TargetObject, jobDescription.TargetMethod, jobDescription.TargetObjectLifetime)

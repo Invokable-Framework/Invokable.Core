@@ -11,12 +11,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Invokable.Service;
 
+/// <summary>Default ordered execution pipeline.</summary>
 public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, IExecutionPipelineCatalog
 {
     private readonly IReadOnlyList<IExecutionMiddleware> middleware;
     private readonly ILogger<JobExecutionPipelineService> logger;
     private readonly IInvokableEventPublisher? eventPublisher;
 
+    /// <summary>Creates an ordered execution pipeline.</summary>
+    /// <param name="logger">The logger used for ordering and execution diagnostics.</param>
+    /// <param name="middleware">The middleware components to order and invoke.</param>
+    /// <param name="eventPublisher">Optional publisher for pipeline-stopped events.</param>
     public JobExecutionPipelineService(ILogger<JobExecutionPipelineService> logger, IEnumerable<IExecutionMiddleware> middleware, IInvokableEventPublisher? eventPublisher = null)
     {
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -26,10 +31,17 @@ public sealed class JobExecutionPipelineService : IJobExecutionPipelineService, 
         this.eventPublisher = eventPublisher;
     }
 
+    /// <inheritdoc />
+    /// <summary>Gets middleware types in their resolved execution order.</summary>
     public IReadOnlyCollection<Type> MiddlewareTypes => middleware
         .Select(item => item.GetType())
         .ToArray();
 
+    /// <inheritdoc />
+    /// <param name="context">The job context wrapped by the pipeline context.</param>
+    /// <param name="terminal">The final operation invoked after all middleware.</param>
+    /// <param name="cancellationToken">A token that can cancel pipeline processing.</param>
+    /// <returns>A task that completes when the pipeline and terminal operation finish.</returns>
     public async Task ExecuteAsync(IJobExecutionContext context, AsyncExecutionDelegate terminal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);

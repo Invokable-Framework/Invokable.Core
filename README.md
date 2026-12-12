@@ -1,1 +1,61 @@
 # Invokable.Core
+
+Invokable.Core is a small, extensible job-execution library for .NET. It turns ordinary methods into invokable jobs while keeping the execution flow explicit and easy to extend.
+
+## Who is it for?
+
+Invokable.Core is aimed at developers who need to execute selected parts of their application in a controlled and observable way. It is a good fit when a method should run with a defined lifecycle, dependency-injection scope, cancellation behavior, conditions, middleware, logging, and a result that can be inspected afterwards.
+
+The library is especially useful when execution itself is the important concern and the application should decide when and why a job runs. It does not impose a scheduler, message broker, persistence layer, or distributed worker model on the application.
+
+## Extend the execution model
+
+Invokable.Core is not directly compatible with other APIs. Its strength is the deliberately open execution model: extensions and modules can add the capabilities that a specific application needs without forcing those capabilities into the core library.
+
+For example, an extension can provide scheduling, durable storage, retries, distributed dispatching, authorization, metrics, or an administration surface. Conditions, middleware, modules, typed events, feature factories, and diagnostic catalogs provide the integration points for these additions while the core remains focused on controlled method execution.
+
+This approach does not try to turn Invokable.Core into a replacement for every other library. Instead, it provides a clear foundation that developers can adapt when the application requires behavior that is not part of the core execution model.
+
+The library provides:
+
+- synchronous and asynchronous job execution;
+- dependency injection for target-method parameters;
+- execution conditions and ordered middleware;
+- scoped and singleton target-object lifetimes;
+- cancellation and application-shutdown support;
+- typed extension events;
+- structured logging and execution diagnostics.
+
+## Quick start
+
+```csharp
+var services = new ServiceCollection();
+
+services.AddInvokable(builder =>
+{
+    builder.AddJob<MyWorker>(worker => worker.RunAsync);
+});
+
+using var provider = services.BuildServiceProvider();
+var jobService = provider.GetRequiredService<IJobService>();
+
+var job = jobService.Add<MyWorker>(worker => worker.RunAsync);
+var task = await jobService.ExecuteAsync(job);
+
+Console.WriteLine($"{task.Status.Status}: {task.Result}");
+```
+
+A complete introduction is available in [docs/getting-started.md](docs/getting-started.md). The remaining guides explain the execution model, extension points, diagnostics, and testing strategy.
+
+
+## Documentation
+
+- [Documentation index](docs/index.md)
+- [Getting started](docs/getting-started.md)
+- [Core concepts](docs/concepts.md)
+- [Configuration and jobs](docs/configuration-and-jobs.md)
+- [Conditions and pipeline middleware](docs/execution-pipeline.md)
+- [Modules and events](docs/extensions-and-events.md)
+- [Logging and diagnostics](docs/logging-and-diagnostics.md)
+- [Cancellation, lifetimes, and errors](docs/lifecycle-and-errors.md)
+- [Testing](docs/testing.md)

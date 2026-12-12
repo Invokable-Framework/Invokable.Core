@@ -3,8 +3,10 @@ using Invokable.Module;
 
 namespace Invokable;
 
+/// <summary>Validates and exposes explicitly registered modules.</summary>
 public sealed class InvokableModuleManager : IInvokableModuleManager
 {
+    /// <summary>Creates a module manager from module registrations.</summary>
     public InvokableModuleManager(IEnumerable<InvokableModuleRegistration> registrations)
     {
         ArgumentNullException.ThrowIfNull(registrations);
@@ -30,5 +32,6 @@ public sealed class InvokableModuleManager : IInvokableModuleManager
         Modules = registeredModules.Values.ToArray();
     }
 
+    /// <inheritdoc />
     public IReadOnlyCollection<IInvokableModule> Modules { get; }
 }

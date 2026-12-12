@@ -14,6 +14,10 @@ using System.Text;
 
 public static class ServiceCollectionExtensions
 {
+    /// <summary>Registers Invokable.Core and applies the supplied configuration.</summary>
+    /// <param name="services">The application service collection.</param>
+    /// <param name="configure">An optional callback for jobs and extension registrations.</param>
+    /// <returns>The same service collection for fluent composition.</returns>
     public static IServiceCollection AddInvokable(this IServiceCollection services, Action<IInvokableConfigurationBuilder>? configure = null)
     {
         //TODO: Register Invokable services here
