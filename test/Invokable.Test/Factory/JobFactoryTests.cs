@@ -62,69 +62,47 @@ public class JobFactoryTests
     }
 
     [Test]
-    public void CreateJob_without_feature_factories_creates_empty_features()
+    public void CreateJob_calls_feature_factory_with_description_and_created_job()
     {
         var description = new JobDescription("job-1", null, TargetMethod());
-        var factory = CreateJobFactory();
-
-        var job = (Job)factory.CreateJob(description);
-
-        Assert.That(job.Features, Is.Empty);
-    }
-
-    [Test]
-    public void CreateJob_builds_feature_with_matching_factory()
-    {
-        var description = new JobDescription("job-1", null, TargetMethod());
-        description.Features[typeof(TestFeature)] = "feature-description";
+        description.AddFeature(new TestFeature());
         var featureFactory = new TestFeatureFactory();
         var factory = CreateJobFactory(featureFactory);
 
-        var job = (Job)factory.CreateJob(description);
+        var job = factory.CreateJob(description);
 
-        Assert.That(job.Features, Has.Count.EqualTo(1));
-        Assert.That(job.Features[typeof(TestFeature)], Is.SameAs(featureFactory.BuiltFeature));
+        Assert.That(featureFactory.ReceivedJobDescription, Is.SameAs(description));
+        Assert.That(featureFactory.ReceivedJob, Is.SameAs(job));
+        Assert.That(featureFactory.AppliedFeature, Is.Not.Null);
     }
 
     [Test]
-    public void CreateJob_passes_null_feature_description_to_factory()
-    {
-        var description = new JobDescription("job-1", null, TargetMethod());
-        description.Features[typeof(TestFeature)] = null;
-        var featureFactory = new TestFeatureFactory();
-        var factory = CreateJobFactory(featureFactory);
-
-        var job = (Job)factory.CreateJob(description);
-
-        Assert.That(featureFactory.ReceivedDescription, Is.Null);
-        Assert.That(job.Features[typeof(TestFeature)], Is.SameAs(featureFactory.BuiltFeature));
-    }
-
-    [Test]
-    public void CreateJob_drops_feature_without_matching_factory()
+    public void CreateJob_does_not_call_feature_factory_without_matching_feature()
     {
         var description = new JobDescription("job-1", null, TargetMethod());
         description.Features[typeof(OtherFeature)] = "feature-description";
-        var factory = CreateJobFactory(new TestFeatureFactory());
-
-        var job = (Job)factory.CreateJob(description);
-
-        Assert.That(job.Features, Is.Empty);
-    }
-
-    [Test]
-    public void CreateJob_does_not_share_features_dictionary_with_description()
-    {
-        var description = new JobDescription("job-1", null, TargetMethod());
-        description.Features[typeof(TestFeature)] = "before";
         var featureFactory = new TestFeatureFactory();
         var factory = CreateJobFactory(featureFactory);
 
-        var job = (Job)factory.CreateJob(description);
-        description.Features[typeof(TestFeature)] = "after";
+        factory.CreateJob(description);
 
-        Assert.That(job.Features, Has.Count.EqualTo(1));
-        Assert.That(job.Features[typeof(TestFeature)], Is.SameAs(featureFactory.BuiltFeature));
+        Assert.That(featureFactory.InvocationCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void CreateJob_calls_feature_factory_once_per_created_job()
+    {
+        var description = new JobDescription("job-1", null, TargetMethod());
+        description.AddFeature(new TestFeature());
+        var featureFactory = new TestFeatureFactory();
+        var factory = CreateJobFactory(featureFactory);
+
+        var first = factory.CreateJob(description);
+        var second = factory.CreateJob(description);
+
+        Assert.That(featureFactory.InvocationCount, Is.EqualTo(2));
+        Assert.That(featureFactory.ReceivedJob, Is.SameAs(second));
+        Assert.That(featureFactory.ReceivedJob, Is.Not.SameAs(first));
     }
 
     private static JobFactory CreateJobFactory(params IJobFeatureFactory[] featureFactories)
@@ -156,15 +134,21 @@ public class JobFactoryTests
 
     private sealed class TestFeatureFactory : JobFeatureFactory<TestFeature>
     {
-        public object? ReceivedDescription { get; private set; }
+        public JobDescription? ReceivedJobDescription { get; private set; }
 
-        public TestFeature? BuiltFeature { get; private set; }
+        public IJob? ReceivedJob { get; private set; }
 
-        public override object CreateFeature(object? featureDescription)
+        public TestFeature? AppliedFeature { get; private set; }
+
+        public int InvocationCount { get; private set; }
+
+        public override void ApplyFeature(JobDescription jobDescription, IJob job)
         {
-            ReceivedDescription = featureDescription;
-            BuiltFeature = new TestFeature();
-            return BuiltFeature;
+            InvocationCount++;
+            ReceivedJobDescription = jobDescription;
+            ReceivedJob = job;
+            jobDescription.GetFeature<TestFeature>(out var feature);
+            AppliedFeature = feature;
         }
     }
 }

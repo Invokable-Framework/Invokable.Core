@@ -133,6 +133,54 @@ Queueing requires a concurrency limit; the combination is validated when the job
 
 The queue service also exposes read-only access to its state: `ReadQueuedTasks(job)` lists the waiting executions in arrival order, `ReadQueueLength(job)` returns their count, and `ReadRunningCount(job)` returns the number of executions that currently hold a concurrency slot.
 
+## Job features
+
+Features are the extension point for job-level configuration. An extension library hangs fluent methods on the job description builder and stores its configuration as a feature. When the job factory creates the job, it calls the registered feature factories with the job description and the created job — the factory implementation transfers the configuration into the services of the extension:
+
+```csharp
+// The extension library:
+public sealed record RetryOptions(int MaxAttempts);
+
+public static class RetryBuilderExtensions
+{
+	public static IJobDescriptionBuilder Retry(this IJobDescriptionBuilder builder, int maxAttempts)
+	{
+		return builder.AddFeature(new RetryOptions(maxAttempts));
+	}
+}
+
+public sealed class RetryFeatureFactory : JobFeatureFactory<RetryOptions>
+{
+	private readonly RetryRegistry registry;
+
+	public RetryFeatureFactory(RetryRegistry registry)
+	{
+		this.registry = registry;
+	}
+
+	public override void ApplyFeature(JobDescription jobDescription, IJob job)
+	{
+		jobDescription.GetFeature<RetryOptions>(out var options);
+		registry.Register(job.Id, options ?? new RetryOptions(1));
+	}
+}
+```
+
+The application registers the factory through dependency injection and uses the extension method:
+
+```csharp
+builder.AddJobFeatureFactory<RetryFeatureFactory>();
+builder.ConfigureJobs(jobs =>
+{
+	jobs.Add<ReportWorker>(worker => worker.GenerateAsync, description =>
+	{
+		description.Id("report").Retry(3);
+	});
+});
+```
+
+Extension services — for example a middleware — read the transferred configuration from their own registry at execution time. The features themselves do not appear on the job.
+
 ## Timeouts
 
 A job can limit the duration of its executions through `Timeout`:

@@ -103,4 +103,12 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         jobDescription.Timeout = timeout;
         return this;
     }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    public IJobDescriptionBuilder AddFeature<TFeature>(TFeature feature)
+    {
+        jobDescription.AddFeature(feature);
+        return this;
+    }
 }

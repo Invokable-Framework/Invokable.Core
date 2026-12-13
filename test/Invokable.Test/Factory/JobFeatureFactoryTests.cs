@@ -1,3 +1,5 @@
+using Invokable.Configuration;
+
 namespace Invokable.Factory;
 
 public class JobFeatureFactoryTests
@@ -8,7 +10,9 @@ public class JobFeatureFactoryTests
 
     private sealed class TestFeatureFactory : JobFeatureFactory<TestFeature>
     {
-        public override object CreateFeature(object? featureDescription) => new TestFeature();
+        public override void ApplyFeature(JobDescription jobDescription, IJob job)
+        {
+        }
     }
 
     [Test]

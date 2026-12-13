@@ -9,15 +9,15 @@ namespace Invokable.Pipeline
         /// <param name="context">The job execution context whose items are shared with middleware.</param>
         public ExecutionPipelineContext(IJobExecutionContext context)
         {
-            Context = context;
+            ExecutionContext = context;
         }
 
-        /// <summary>Gets the underlying job execution context.</summary>
-        public IJobExecutionContext Context { get; }
+        /// <inheritdoc />
+        public IJobExecutionContext ExecutionContext { get; }
 
         /// <summary>Gets shared per-execution items.</summary>
         /// <returns>The item dictionary owned by the underlying job context.</returns>
-        public Dictionary<object, object> Items { get { return Context.Items; } }
+        public Dictionary<object, object> Items { get { return ExecutionContext.Items; } }
 
         /// <inheritdoc />
         public bool IsStopped { get; private set; }

@@ -24,7 +24,7 @@ namespace Invokable.Factory
 
         /// <inheritdoc />
         /// <param name="jobDescription">The description containing target and feature configuration.</param>
-        /// <returns>A runtime job with immutable feature metadata.</returns>
+        /// <returns>A runtime job whose feature configuration was applied by the registered feature factories.</returns>
         /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when the description combines queueing with a missing concurrency limit.</exception>
         public IJob CreateJob(JobDescription jobDescription)
         {
@@ -37,33 +37,30 @@ namespace Invokable.Factory
             var job = new Job(jobDescription.Id, jobDescription.TargetObject, jobDescription.TargetMethod, jobDescription.TargetObjectLifetime)
             {
                 Name = jobDescription.Name,
-                Features = BuildJobFeatures(jobDescription),
                 DefaultArguments = jobDescription.DefaultArguments,
                 MaxConcurrency = jobDescription.MaxConcurrency,
                 MaxQueueDepth = jobDescription.MaxQueueDepth,
                 Timeout = jobDescription.Timeout
             };
 
+            ApplyFeatures(jobDescription, job);
+
             return job;
         }
 
-        private ReadOnlyDictionary<object, object?> BuildJobFeatures(JobDescription jobDescription)
+        private void ApplyFeatures(JobDescription jobDescription, IJob job)
         {
-            var features = new Dictionary<object, object?>();
-
             foreach (var jobFeatureFactory in featureFactories)
             {
-                if (jobDescription.Features.TryGetValue(jobFeatureFactory.FeatureType, out var featureDescription))
+                if (!jobDescription.Features.ContainsKey(jobFeatureFactory.FeatureType))
                 {
-                    var feature = jobFeatureFactory.CreateFeature(featureDescription);
-
-                    features[jobFeatureFactory.FeatureType] = feature;
-
-                    logger.LogDebug("Created feature {FeatureType} for job {JobId}", jobFeatureFactory.FeatureType, jobDescription.Id);
+                    continue;
                 }
-            }
 
-            return new ReadOnlyDictionary<object, object?>(features);
+                jobFeatureFactory.ApplyFeature(jobDescription, job);
+
+                logger.LogDebug("Applied feature {FeatureType} to job {JobId}", jobFeatureFactory.FeatureType, jobDescription.Id);
+            }
         }
     }
 }

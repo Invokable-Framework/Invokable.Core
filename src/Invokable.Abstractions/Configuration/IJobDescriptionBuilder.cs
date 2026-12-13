@@ -35,4 +35,10 @@ public interface IJobDescriptionBuilder
     /// <param name="timeout">The maximum duration of an execution; must be greater than zero.</param>
     /// <returns>The same builder instance.</returns>
     IJobDescriptionBuilder Timeout(TimeSpan timeout);
+
+    /// <summary>Stores a feature description in the job description; extension libraries use this to persist their configuration.</summary>
+    /// <typeparam name="TFeature">The type identifying the feature.</typeparam>
+    /// <param name="feature">The feature description handed to the matching <see cref="Invokable.Factory.IJobFeatureFactory"/>.</param>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder AddFeature<TFeature>(TFeature feature);
 }

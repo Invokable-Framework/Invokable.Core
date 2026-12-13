@@ -166,6 +166,19 @@ public class JobDescriptionBuilderTests
         Assert.That(description.Timeout, Is.EqualTo(TimeSpan.FromMinutes(5)));
     }
 
+    [Test]
+    public void AddFeature_stores_feature_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+        var feature = new object();
+
+        var result = builder.AddFeature(feature);
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.Features[typeof(object)], Is.SameAs(feature));
+    }
+
     private sealed class TestTarget
     {
         public string RunWithArgument(string message) => message;

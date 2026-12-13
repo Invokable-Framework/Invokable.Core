@@ -23,8 +23,5 @@ namespace Invokable
 
         /// <summary>Gets the maximum duration of an execution; <see langword="null"/> means unlimited.</summary>
         public TimeSpan? Timeout { get; internal set; }
-
-        /// <summary>Gets the features created for this job.</summary>
-        public IReadOnlyDictionary<object, object?> Features { get; internal set; } = new Dictionary<object, object?>();
     }
 }
