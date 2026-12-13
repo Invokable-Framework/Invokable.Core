@@ -8,6 +8,7 @@ using Invokable.Service;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -23,7 +24,24 @@ public static class ServiceCollectionExtensions
         //TODO: Register Invokable services here
         services.AddSingleton<IJobFactory, JobFactory>();
 
-        services.AddSingleton<IJobService, JobService>();
+        services.AddSingleton<IJobService>(serviceProvider =>
+        {
+            var jobService = new JobService(
+                serviceProvider.GetRequiredService<ILogger<JobService>>(),
+                serviceProvider.GetRequiredService<IJobFactory>(),
+                serviceProvider.GetRequiredService<IJobTaskService>());
+
+            // Job descriptions registered through ConfigureJobs are materialized into the job service at startup.
+            foreach (var jobDescriptionCollection in serviceProvider.GetServices<JobDescriptionCollection>())
+            {
+                foreach (var jobDescription in jobDescriptionCollection.ReadAll())
+                {
+                    jobService.Add(jobDescription);
+                }
+            }
+
+            return jobService;
+        });
 
         services.AddSingleton<IJobTaskService, JobTaskService>();
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();

@@ -98,20 +98,6 @@ public sealed class JobService : IJobService
     }
 
     /// <inheritdoc />
-    /// <typeparam name="T">The target-object type used by the selector.</typeparam>
-    /// <param name="targetDelegate">Selects the method to invoke without executing it.</param>
-    /// <param name="configure">Optional job-description configuration.</param>
-    /// <returns>The newly registered job.</returns>
-    public IJob Add<T>(Func<T, Delegate> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
-    {
-        var targetMethod = targetDelegate.Method;
-        var jobDescription = new JobDescription(Guid.NewGuid().ToString(), null, targetMethod);
-
-        configure?.Invoke(new JobDescriptionBuilder(jobDescription));
-        return Add(jobDescription);
-    }
-
-    /// <inheritdoc />
     /// <param name="targetDelegate">The delegate whose target object and method define the job.</param>
     /// <param name="configure">Optional job-description configuration.</param>
     /// <returns>The newly registered job.</returns>

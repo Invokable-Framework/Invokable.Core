@@ -2,16 +2,11 @@
 using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Pipeline;
-using Invokable.Service;
 using Invokable.Module;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq.Expressions;
-using System.Reflection;
-using System.Text;
 
 namespace Invokable.Configuration;
 
@@ -20,6 +15,7 @@ namespace Invokable.Configuration;
 public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
 {
     private readonly IServiceCollection services;
+    private JobDescriptionCollection? jobDescriptionCollection;
 
     /// <summary>Creates a configuration builder for the supplied service collection.</summary>
     /// <param name="services">The collection receiving Invokable registrations.</param>
@@ -29,46 +25,19 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     }
 
     /// <inheritdoc />
-    /// <param name="jobDescription">The description that will be used to create the job.</param>
+    /// <param name="configure">A callback that registers job descriptions in the supplied collection.</param>
     /// <returns>This builder instance.</returns>
-    public IInvokableConfigurationBuilder AddJob(JobDescription jobDescription)
+    public IInvokableConfigurationBuilder ConfigureJobs(Action<JobDescriptionCollection> configure)
     {
-        services.Configure<IJobService>(jobService => jobService.Add(jobDescription));
+        ArgumentNullException.ThrowIfNull(configure);
 
-        return this;
-    }
+        if (jobDescriptionCollection is null)
+        {
+            jobDescriptionCollection = new JobDescriptionCollection();
+            services.AddSingleton(jobDescriptionCollection);
+        }
 
-    /// <inheritdoc />
-    /// <typeparam name="T">The target-object type used by the selector.</typeparam>
-    /// <param name="targetDelegate">Selects the target method without invoking it.</param>
-    /// <param name="configure">Optional configuration applied to the generated description.</param>
-    /// <returns>This builder instance.</returns>
-    public IInvokableConfigurationBuilder AddJob<T>(Func<T, Delegate> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
-    {
-        services.Configure<IJobService>(jobService => jobService.Add<T>(targetDelegate, configure));
-
-        return this;
-    }
-
-    /// <inheritdoc />
-    /// <param name="targetDelegate">The delegate whose method and target object define the job.</param>
-    /// <param name="configure">Optional configuration applied to the generated description.</param>
-    /// <returns>This builder instance.</returns>
-    public IInvokableConfigurationBuilder AddJob(Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
-    {
-        services.Configure<IJobService>(jobService => jobService.Add(targetDelegate, configure));
-
-        return this;
-    }
-
-    /// <inheritdoc />
-    /// <typeparam name="T">The target-object type referenced by the expression.</typeparam>
-    /// <param name="targetDelegate">An expression identifying the target method.</param>
-    /// <param name="configure">Optional configuration applied to the generated description.</param>
-    /// <returns>This builder instance.</returns>
-    public IInvokableConfigurationBuilder AddJob<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
-    {
-        services.Configure<IJobService>(jobService => jobService.Add<T>(targetDelegate, configure));
+        configure(jobDescriptionCollection);
 
         return this;
     }

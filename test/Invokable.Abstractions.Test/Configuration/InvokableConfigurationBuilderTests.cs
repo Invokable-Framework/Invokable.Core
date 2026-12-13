@@ -1,41 +1,56 @@
 using Invokable.Observability;
-using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
-using Moq;
-using System.Linq.Expressions;
+using System.Linq;
 
 namespace Invokable.Configuration;
 
 public class InvokableConfigurationBuilderTests
 {
     [Test]
-    public void AddJob_registers_configuration_for_job_service_and_returns_builder()
+    public void ConfigureJobs_registers_the_collection_and_returns_builder()
     {
         var services = new ServiceCollection();
         var builder = new InvokableConfigurationBuilder(services);
-        var description = new JobDescription("job-1", null, typeof(InvokableConfigurationBuilderTests).GetMethod(nameof(AddJob_registers_configuration_for_job_service_and_returns_builder))!);
 
-        var result = builder.AddJob(description);
+        var result = builder.ConfigureJobs(jobs =>
+        {
+            jobs.Add(new JobDescription(
+                "job-1",
+                null,
+                typeof(InvokableConfigurationBuilderTests).GetMethod(nameof(ConfigureJobs_registers_the_collection_and_returns_builder))!));
+        });
 
         Assert.That(result, Is.SameAs(builder));
-        Assert.That(services.Any(service => service.ServiceType == typeof(IConfigureOptions<IJobService>)), Is.True);
+        Assert.That(services.Any(service => service.ServiceType == typeof(JobDescriptionCollection)), Is.True);
+
+        var collection = (JobDescriptionCollection)services.Single(service => service.ServiceType == typeof(JobDescriptionCollection)).ImplementationInstance!;
+        Assert.That(collection.Find("job-1"), Is.Not.Null);
     }
 
     [Test]
-    public void AddJob_delegate_overloads_register_configuration()
+    public void ConfigureJobs_reuses_one_collection_across_calls()
     {
         var services = new ServiceCollection();
         var builder = new InvokableConfigurationBuilder(services);
         Action action = static () => { };
 
-        builder.AddJob(action);
-        Func<TestTarget, Delegate> targetDelegate = static target => (Delegate)target.Run;
-        Expression<Func<TestTarget, Delegate>> targetExpression = static target => target.Run;
-        builder.AddJob(targetDelegate);
-        builder.AddJob(targetExpression);
+        builder.ConfigureJobs(jobs => jobs.Add(action, description => description.Id("job-1")));
+        builder.ConfigureJobs(jobs => jobs.Add(action, description => description.Id("job-2")));
 
-        Assert.That(services.Count(service => service.ServiceType == typeof(IConfigureOptions<IJobService>)), Is.EqualTo(3));
+        var collection = (JobDescriptionCollection)services.Single(service => service.ServiceType == typeof(JobDescriptionCollection)).ImplementationInstance!;
+
+        Assert.That(collection.ReadAll(), Has.Count.EqualTo(2));
+        Assert.That(collection.Find("job-1"), Is.Not.Null);
+        Assert.That(collection.Find("job-2"), Is.Not.Null);
+    }
+
+    [Test]
+    public void ConfigureJobs_throws_argument_null_exception_for_null_configure()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+
+        Assert.Throws<ArgumentNullException>(() => builder.ConfigureJobs(null!));
     }
 
     [Test]

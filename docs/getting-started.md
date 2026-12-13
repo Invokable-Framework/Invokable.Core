@@ -7,11 +7,14 @@ Invokable.Core is registered through the standard Microsoft dependency-injection
 ```csharp
 services.AddInvokable(builder =>
 {
-	builder.AddJob<MyWorker>(worker => worker.RunAsync);
+	builder.ConfigureJobs(jobs =>
+	{
+		jobs.Add<MyWorker>(worker => worker.RunAsync);
+	});
 });
 ```
 
-`AddInvokable` registers the core services and gives the configuration callback an `IInvokableConfigurationBuilder`. Modules, conditions, middleware, feature factories, and event handlers can all be added through that builder.
+`AddInvokable` registers the core services and gives the configuration callback an `IInvokableConfigurationBuilder`. Jobs are registered on a `JobDescriptionCollection` through `ConfigureJobs`; modules, conditions, middleware, feature factories, and event handlers can all be added through that builder as well.
 
 ## Define and execute a job
 

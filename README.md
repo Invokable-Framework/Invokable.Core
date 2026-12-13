@@ -35,7 +35,10 @@ var services = new ServiceCollection();
 
 services.AddInvokable(builder =>
 {
-    builder.AddJob<MyWorker>(worker => worker.RunAsync);
+    builder.ConfigureJobs(jobs =>
+    {
+        jobs.Add<MyWorker>(worker => worker.RunAsync);
+    });
 });
 
 using var provider = services.BuildServiceProvider();

@@ -4,16 +4,22 @@ The fluent configuration builder keeps registrations explicit and composable.
 
 ## Adding jobs
 
-Jobs can be registered from a `JobDescription`, a delegate, or an expression-based target selector.
+Jobs are registered on a `JobDescriptionCollection` through `ConfigureJobs`. The registered descriptions are materialized into the job service when the application builds its service provider.
 
 ```csharp
-builder.AddJob<MyWorker>(worker => worker.RunAsync, description =>
+services.AddInvokable(builder =>
 {
-	description.Id("worker-run").AsScoped();
+	builder.ConfigureJobs(jobs =>
+	{
+		jobs.Add<MyWorker>(worker => worker.RunAsync, description =>
+		{
+			description.Id("worker-run").AsScoped();
+		});
+	});
 });
 ```
 
-The same job can later be created through `IJobService` and executed when the application needs it.
+The collection supports the same registration shapes as the job service: an existing `JobDescription`, a delegate (whose target becomes the explicit target object), and an expression-based target selector. It also exposes `Read`, `Find`, `ReadAll`, and `Remove` for the configured descriptions and rejects duplicate identifiers.
 
 ## Reading and removing jobs
 

@@ -17,13 +17,6 @@ public interface IJobService
     /// <returns>The created runtime job.</returns>
     IJob Add(JobDescription jobDescription);
 
-    /// <summary>Creates and registers a job from a target-object delegate selector.</summary>
-    /// <typeparam name="T">The target-object type used by the selector.</typeparam>
-    /// <param name="targetDelegate">A selector identifying the target method.</param>
-    /// <param name="configure">Optional configuration for the generated job description.</param>
-    /// <returns>The created runtime job.</returns>
-    IJob Add<T>(Func<T, Delegate> targetDelegate, Action<IJobDescriptionBuilder>? configure = null);
-
     /// <summary>Creates and registers a job from a delegate.</summary>
     /// <param name="targetDelegate">The delegate whose target object and method are used by the job.</param>
     /// <param name="configure">Optional configuration for the generated job description.</param>
