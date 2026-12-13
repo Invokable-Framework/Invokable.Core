@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable;
 
@@ -33,4 +35,10 @@ public interface IJobTask
 
     /// <summary>Gets the value returned by the target method, if it returned a value.</summary>
     object? Result { get; }
+
+    /// <summary>Gets the task that completes when the execution lifecycle of this job task has finished.</summary>
+    Task Task { get; }
+
+    /// <summary>Gets the cancellation token that is linked with this job task execution.</summary>
+    CancellationToken CancellationToken { get; }
 }

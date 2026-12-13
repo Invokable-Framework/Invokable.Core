@@ -48,23 +48,46 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <returns>The task containing the final execution state and result.</returns>
     public IJobTask Execute(IJob job)
     {
-        return ExecuteAsync(job).GetAwaiter().GetResult();
+        ArgumentNullException.ThrowIfNull(job);
+
+        var jobTask = new JobTask(job, DateTime.UtcNow);
+        var linkedCancellationSource = CreateLinkedCancellationSource(default, jobTask);
+        jobTask.CancellationToken = linkedCancellationSource.Token;
+        ExecuteLifecycleAsync(jobTask, linkedCancellationSource).GetAwaiter().GetResult();
+        return jobTask;
     }
 
     /// <inheritdoc />
     /// <param name="job">The job whose conditions, pipeline, and target method are executed.</param>
     /// <param name="cancellationToken">A token that cancels execution before or during asynchronous work.</param>
-    /// <returns>A task containing the final execution state, result, timestamps, and status.</returns>
-    public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+    /// <returns>A task completing with the job task handle while execution continues in the background.</returns>
+    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(job);
+
         var jobTask = new JobTask(job, DateTime.UtcNow);
+        var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken, jobTask);
+        jobTask.CancellationToken = linkedCancellationSource.Token;
+        _ = Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource));
+
+        return Task.FromResult<IJobTask>(jobTask);
+    }
+
+    /// <summary>Runs the execution lifecycle of a job task through conditions, middleware, and target invocation.</summary>
+    /// <param name="jobTask">The job task that receives the lifecycle updates.</param>
+    /// <param name="linkedCancellationSource">The linked cancellation source owned by this lifecycle.</param>
+    /// <returns>A task that completes when the lifecycle has finished.</returns>
+    private async Task ExecuteLifecycleAsync(JobTask jobTask, CancellationTokenSource linkedCancellationSource)
+    {
+        using var linkedSource = linkedCancellationSource;
+        var effectiveCancellationToken = linkedSource.Token;
+        var job = jobTask.Job;
+
         using var loggingScope = logger.BeginScope(new Dictionary<string, object>
         {
             ["JobTaskId"] = jobTask.JobTaskId,
             ["JobName"] = job.Name
         });
-        using var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken);
-        var effectiveCancellationToken = linkedCancellationSource?.Token ?? cancellationToken;
         JobExecutionContext? executionContext = null;
 
         try
@@ -80,7 +103,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
             if (!await ProcessExecutionConditionsAsync(executionContext, jobTask, effectiveCancellationToken))
             {
-                return jobTask;
+                return;
             }
 
             await ProcessExecutionPipelineAsync(executionContext, jobTask, effectiveCancellationToken);
@@ -112,9 +135,8 @@ public class JobTaskExecutionService : IJobTaskExecutionService
                 jobTask.Status.Status,
                 jobTask.ExecutionDuration,
                 jobTask.TotalDuration);
+            jobTask.CompletionSource.TrySetResult();
         }
-
-        return jobTask;
     }
 
     private async Task PublishEventAsync(JobExecutionEvent executionEvent, CancellationToken cancellationToken)
@@ -125,14 +147,14 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
     }
 
-    private CancellationTokenSource? CreateLinkedCancellationSource(CancellationToken cancellationToken)
+    private CancellationTokenSource CreateLinkedCancellationSource(CancellationToken cancellationToken, JobTask jobTask)
     {
         if (applicationLifetime is null)
         {
-            return null;
+            return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, jobTask.CancellationSource.Token);
         }
 
-        return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, applicationLifetime.ApplicationStopping);
+        return CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, applicationLifetime.ApplicationStopping, jobTask.CancellationSource.Token);
     }
 
     private async Task<bool> ProcessExecutionConditionsAsync(JobExecutionContext jobExecutionContext, JobTask jobTask, CancellationToken cancellationToken)

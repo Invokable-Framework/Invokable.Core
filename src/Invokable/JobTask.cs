@@ -2,12 +2,17 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Invokable
 {
-    /// <summary>Default execution result for an Invokable job.</summary>
-    public class JobTask : IJobTask
+    /// <summary>Default execution record for an Invokable job; created and updated by the job task execution service.</summary>
+    internal class JobTask : IJobTask
     {
+        private readonly CancellationTokenSource cancellationSource = new CancellationTokenSource();
+        private readonly TaskCompletionSource completionSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
         /// <summary>Creates a task for a job.</summary>
         public JobTask(IJob job, DateTime? signalDate = null)
         {
@@ -46,5 +51,17 @@ namespace Invokable
 
         /// <inheritdoc />
         public object? Result { get; internal set; }
+
+        /// <inheritdoc />
+        public Task Task => completionSource.Task;
+
+        /// <inheritdoc />
+        public CancellationToken CancellationToken { get; internal set; }
+
+        /// <summary>Gets the source that cancels this job task execution.</summary>
+        internal CancellationTokenSource CancellationSource => cancellationSource;
+
+        /// <summary>Gets the source that completes the execution task of this job task.</summary>
+        internal TaskCompletionSource CompletionSource => completionSource;
     }
 }

@@ -1,4 +1,7 @@
+using Invokable.Conditions;
 using Invokable.Exceptions;
+using Invokable.Pipeline;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System;
@@ -180,8 +183,96 @@ public class JobTaskServiceTests
         Assert.That(result, Is.SameAs(expectedTask.Object));
     }
 
+    [Test]
+    public async Task Cancel_requests_cancellation_of_a_running_job_task()
+    {
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilCancelled))!);
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), CreateExecutionService());
+
+        var jobTask = await service.ExecuteAsync(job);
+        await target.Started.Task;
+
+        Assert.That(service.Cancel(jobTask), Is.True);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
+    [Test]
+    public async Task Cancel_returns_false_for_a_finished_job_task()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), CreateExecutionService());
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(service.Cancel(jobTask), Is.False);
+    }
+
+    [Test]
+    public async Task CancelWait_cancels_and_returns_the_finished_job_task()
+    {
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilCancelled))!);
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), CreateExecutionService());
+
+        var jobTask = await service.ExecuteAsync(job);
+        await target.Started.Task;
+
+        var finished = await service.CancelWait(jobTask);
+
+        Assert.That(finished, Is.SameAs(jobTask));
+        Assert.That(finished.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
     private static JobTaskService CreateService()
     {
         return new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), new Mock<IJobTaskExecutionService>().Object);
+    }
+
+    private static JobTaskExecutionService CreateExecutionService()
+    {
+        var scope = new Mock<IServiceScope>();
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+        scope.SetupGet(item => item.ServiceProvider).Returns(Mock.Of<IServiceProvider>());
+        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+
+        var executionConditionService = new Mock<IJobExecutionConditionService>();
+        executionConditionService
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ExecutionConditionResult.Ready);
+
+        var executionPipelineService = new Mock<IJobExecutionPipelineService>();
+        executionPipelineService
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+
+        return new JobTaskExecutionService(
+            Mock.Of<ILogger<JobTaskExecutionService>>(),
+            scopeFactory.Object,
+            executionConditionService.Object,
+            executionPipelineService.Object,
+            new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
+    }
+
+    private sealed class TestTarget
+    {
+        public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Run()
+        {
+        }
+
+        public async Task RunUntilCancelled(CancellationToken cancellationToken)
+        {
+            Started.TrySetResult(true);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
     }
 }

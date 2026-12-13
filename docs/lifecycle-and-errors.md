@@ -4,7 +4,11 @@
 
 `ExecuteAsync` accepts a caller-provided `CancellationToken`. When an `IHostApplicationLifetime` is available, `ApplicationStopping` is linked to that token so application shutdown can stop active work as well.
 
-A target method can accept `CancellationToken` as a parameter and will receive the effective linked token. Methods that do not accept a token can still be cancelled before invocation and after awaited asynchronous work, but synchronous code cannot be interrupted by the library while it is running.
+A target method can accept `CancellationToken` as a parameter and will receive the effective linked token. The effective token is also exposed on the job task handle through `IJobTask.CancellationToken`. Methods that do not accept a token can still be cancelled before invocation and after awaited asynchronous work, but synchronous code cannot be interrupted by the library while it is running.
+
+## Cancelling a running execution
+
+A running execution can be cancelled through its handle. `IJobTask.Cancel()` requests cancellation and returns whether it was requested; `IJobTask.CancelWait()` cancels and waits for the final state. `IJobTaskService` offers the same operations as `Cancel(jobTask)` and `CancelWait(jobTask)`. A job task that already finished rejects further cancellation requests.
 
 ## Disposal
 

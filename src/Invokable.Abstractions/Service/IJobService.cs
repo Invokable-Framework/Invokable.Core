@@ -63,9 +63,9 @@ public interface IJobService
     /// <returns>The completed or failed execution task.</returns>
     IJobTask Execute(IJob job);
 
-    /// <summary>Executes a job asynchronously and returns when execution has finished.</summary>
+    /// <summary>Signals execution of a job and returns immediately with the job task handle.</summary>
     /// <param name="job">The job to execute.</param>
     /// <param name="cancellationToken">A token that can cancel the execution.</param>
-    /// <returns>A task producing the completed, skipped, failed, or cancelled job task.</returns>
+    /// <returns>A task completing with the job task handle. Execution continues in the background; the handle's <see cref="IJobTask.Task"/> completes when execution has finished.</returns>
     Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default);
 }

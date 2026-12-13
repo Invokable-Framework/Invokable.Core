@@ -11,10 +11,10 @@ namespace Invokable.Service
         /// <returns>The task containing status, result, timestamps, and duration metadata.</returns>
         IJobTask Execute(IJob job);
 
-        /// <summary>Executes a job asynchronously through conditions, middleware, and target invocation.</summary>
+        /// <summary>Signals execution of a job and returns immediately with the job task handle.</summary>
         /// <param name="job">The job to execute.</param>
         /// <param name="cancellationToken">A token that can cancel the execution.</param>
-        /// <returns>A task containing the final execution state.</returns>
+        /// <returns>A task completing with the job task handle. Execution continues in the background; the handle's <see cref="IJobTask.Task"/> completes when the lifecycle has finished.</returns>
         Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default);
     }
 }

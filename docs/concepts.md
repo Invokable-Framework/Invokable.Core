@@ -32,9 +32,13 @@ The task exposes these timestamps, all in UTC:
 
 The final `Status` is represented by `JobTaskStatus`. The possible status values are `Pending`, `Running`, `Completed`, `Failed`, `Skipped`, and `Cancelled`. A target-method return value is available through `Result`.
 
+`ExecuteAsync` signals an execution and returns immediately with the job task handle. The handle is updated live while the execution runs in the background: its `Task` property completes when the lifecycle has finished, and its `CancellationToken` is the token the execution runs under.
+
+A running execution can also be cancelled through its handle: `Cancel()` requests cancellation and returns whether it was requested, and `CancelWait()` cancels and waits for the final state. `IJobTaskService` exposes the same operations as `Cancel(jobTask)` and `CancelWait(jobTask)`.
+
 ## Recorded job tasks
 
-`IJobTaskService` records every executed job task after its execution finished. Failed, cancelled, and skipped executions are recorded as well. The recordings can be queried for diagnostics and status views:
+`IJobTaskService` records every job task at signal time and keeps it updated live while the execution runs. Failed, cancelled, and skipped executions are recorded as well. The recordings can be queried for diagnostics and status views:
 
 - `ReadTask(jobTaskId)` returns one recorded task and throws `JobTaskNotFoundException` when the identifier is unknown;
 - `FindTask(jobTaskId)` returns one recorded task or `null`;

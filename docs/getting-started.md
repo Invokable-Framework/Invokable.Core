@@ -33,9 +33,12 @@ public sealed class MyWorker
 ```csharp
 var job = jobService.Add<MyWorker>(worker => worker.RunAsync);
 var jobTask = await jobService.ExecuteAsync(job, cancellationToken);
+
+// Execution continues in the background. Wait for it when the result is needed:
+await jobTask.Task;
 ```
 
-The returned `IJobTask` contains the final status, the method result, a unique `JobTaskId`, and timing metadata. Executions are recorded and can be queried later through `IJobTaskService`.
+`ExecuteAsync` signals the execution and returns immediately with the job task handle. The handle is updated live while the execution runs, its `Task` property completes when the lifecycle has finished, and its `CancellationToken` is the token the execution runs under. Every execution is recorded and can be queried through `IJobTaskService`.
 
 ## Configure a job
 
@@ -82,6 +85,7 @@ var job = jobService.Add<ReportWorker>(
         .AsScoped());
 
 var jobTask = await jobService.ExecuteAsync(job);
+await jobTask.Task;
 
 Console.WriteLine($"Status: {jobTask.Status.Status}");
 Console.WriteLine($"Result: {jobTask.Result}");

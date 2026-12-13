@@ -24,7 +24,7 @@ The library provides:
 - scoped and singleton target-object lifetimes;
 - cancellation and application-shutdown support;
 - a job registry with read, find, list, and remove operations;
-- recorded job tasks that can be queried after execution;
+- recorded job tasks that can be queried while running and after completion;
 - typed extension events;
 - structured logging and execution diagnostics.
 
@@ -42,9 +42,12 @@ using var provider = services.BuildServiceProvider();
 var jobService = provider.GetRequiredService<IJobService>();
 
 var job = jobService.Add<MyWorker>(worker => worker.RunAsync);
-var task = await jobService.ExecuteAsync(job);
+var jobTask = await jobService.ExecuteAsync(job);
 
-Console.WriteLine($"{task.Status.Status}: {task.Result}");
+// Execution continues in the background; the task completes when the job has finished.
+await jobTask.Task;
+
+Console.WriteLine($"{jobTask.Status.Status}: {jobTask.Result}");
 ```
 
 A complete introduction is available in [docs/getting-started.md](docs/getting-started.md). The remaining guides explain the execution model, extension points, diagnostics, and testing strategy.

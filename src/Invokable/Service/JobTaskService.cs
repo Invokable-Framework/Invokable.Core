@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 namespace Invokable.Service
 {
     /// <summary>Default service for starting job task executions and recording their results.</summary>
-    /// <remarks>Job tasks are recorded after their execution finished; failed, cancelled, and skipped executions are recorded as well.</remarks>
+    /// <remarks>Job tasks are recorded at signal time and updated live while the execution runs in the background.</remarks>
     public class JobTaskService : IJobTaskService
     {
         private readonly ILogger<JobTaskService> logger;
@@ -39,14 +39,51 @@ namespace Invokable.Service
         }
 
         /// <inheritdoc />
-        /// <param name="job">The job to execute asynchronously.</param>
+        /// <param name="job">The job to execute.</param>
         /// <param name="cancellationToken">A token that can cancel execution.</param>
-        /// <returns>A task containing the execution result.</returns>
+        /// <returns>A task completing with the job task handle while execution continues in the background.</returns>
         public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
         {
             var jobTask = await jobTaskExecutionService.ExecuteAsync(job, cancellationToken);
             StoreJobTask(job, jobTask);
             return jobTask;
+        }
+
+        /// <inheritdoc />
+        /// <param name="jobTask">The job task handle to cancel.</param>
+        /// <returns><see langword="true"/> when cancellation was requested; <see langword="false"/> when the job task already finished, cancellation was already requested, or the job task was not created by Invokable.Core.</returns>
+        public bool Cancel(IJobTask jobTask)
+        {
+            ArgumentNullException.ThrowIfNull(jobTask);
+
+            if (jobTask is not JobTask typedJobTask
+                || IsFinished(typedJobTask.Status.Status)
+                || typedJobTask.CancellationSource.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            typedJobTask.CancellationSource.Cancel();
+            return true;
+        }
+
+        /// <inheritdoc />
+        /// <param name="jobTask">The job task handle to cancel and wait for.</param>
+        /// <param name="cancellationToken">A token that can cancel the wait.</param>
+        /// <returns>The finished job task.</returns>
+        /// <exception cref="ArgumentException">Thrown when the job task was not created by Invokable.Core.</exception>
+        public async Task<IJobTask> CancelWait(IJobTask jobTask, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(jobTask);
+
+            if (jobTask is not JobTask typedJobTask)
+            {
+                throw new ArgumentException("The job task must be created by Invokable.Core.", nameof(jobTask));
+            }
+
+            Cancel(typedJobTask);
+            await typedJobTask.CompletionSource.Task.WaitAsync(cancellationToken);
+            return typedJobTask;
         }
 
         /// <inheritdoc />
@@ -117,6 +154,14 @@ namespace Invokable.Service
 
                 tasks.Add(jobTask);
             }
+        }
+
+        private static bool IsFinished(JobTaskStatusEnum status)
+        {
+            return status is JobTaskStatusEnum.Completed
+                or JobTaskStatusEnum.Failed
+                or JobTaskStatusEnum.Skipped
+                or JobTaskStatusEnum.Cancelled;
         }
     }
 }

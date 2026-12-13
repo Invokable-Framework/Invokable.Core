@@ -32,7 +32,7 @@ These contracts are read-only by design. They are intended for diagnostics, heal
 
 ## Recorded job tasks
 
-Executed job tasks are recorded by `IJobTaskService` and remain queryable for the process lifetime. The recordings complement the log output with a structured history of executions, including their status, timestamps, and result:
+Job tasks are recorded by `IJobTaskService` at signal time — including currently running executions — and remain queryable for the process lifetime. The recordings complement the log output with a structured history of executions, including their status, timestamps, and result:
 
 - `ReadTask(jobTaskId)` and `FindTask(jobTaskId)` look up a single execution by its `JobTaskId`; `ReadTask` throws `JobTaskNotFoundException` for an unknown identifier, `FindTask` returns `null`;
 - `ReadTasks(job)` lists the executions of one job;

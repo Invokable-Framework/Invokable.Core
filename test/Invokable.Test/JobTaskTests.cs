@@ -20,4 +20,15 @@ public class JobTaskTests
         Assert.That(task.TotalDuration, Is.Null);
         Assert.That(task.Status, Is.EqualTo(JobTaskStatus.Pending));
     }
+
+    [Test]
+    public void Task_and_cancellation_token_are_available_before_execution()
+    {
+        var job = new Job("job-1", null, typeof(JobTaskTests).GetMethod(nameof(Task_and_cancellation_token_are_available_before_execution))!);
+
+        var task = new JobTask(job);
+
+        Assert.That(task.Task.IsCompleted, Is.False);
+        Assert.That(task.CancellationToken, Is.EqualTo(CancellationToken.None));
+    }
 }

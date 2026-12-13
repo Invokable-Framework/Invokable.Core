@@ -112,6 +112,7 @@ public class JobTaskExecutionServiceTests
             new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
 
         var result = (JobTask)await service.ExecuteAsync(job);
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
         Assert.That(result.Result, Is.EqualTo("async-result"));
@@ -230,6 +231,7 @@ public class JobTaskExecutionServiceTests
         var result = (JobTask)await service.ExecuteAsync(
             new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!),
             cancellationSource.Token);
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
         Assert.That(result.Status.Message, Is.EqualTo("Job execution was cancelled."));
@@ -246,22 +248,35 @@ public class JobTaskExecutionServiceTests
 
         var result = (JobTask)await service.ExecuteAsync(
             new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
     }
 
     [Test]
-    public void Execute_injects_the_effective_cancellation_token_into_the_target_method()
+    public async Task ExecuteAsync_propagates_caller_cancellation_into_the_target_method()
     {
         using var cancellationSource = new CancellationTokenSource();
         var target = new TestTarget();
-        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.CaptureCancellationToken))!);
-        var service = CreateService();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilCancelled))!);
 
-        var result = (JobTask)service.ExecuteAsync(job, cancellationSource.Token).GetAwaiter().GetResult();
+        var execution = service.ExecuteAsync(job, cancellationSource.Token);
+        await target.Started.Task;
 
-        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
-        Assert.That(target.ReceivedCancellationToken, Is.EqualTo(cancellationSource.Token));
+        cancellationSource.Cancel();
+        var result = (JobTask)await execution;
+        await result.Task;
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+        Assert.That(result.CancellationToken.IsCancellationRequested, Is.True);
     }
 
     [Test]
@@ -287,8 +302,64 @@ public class JobTaskExecutionServiceTests
         await target.Started.Task;
         applicationStoppingSource.Cancel();
         var result = (JobTask)await execution;
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_returns_job_task_immediately_and_completes_it_in_the_background()
+    {
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilReleased))!);
+
+        var jobTask = await service.ExecuteAsync(job);
+
+        await target.Started.Task;
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Running));
+        Assert.That(jobTask.Task.IsCompleted, Is.False);
+
+        target.Release.TrySetResult(true);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(jobTask.Result, Is.EqualTo("released"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_links_the_job_task_cancellation_token_with_the_execution()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilCancelled))!);
+
+        var jobTask = await service.ExecuteAsync(job, cancellationSource.Token);
+
+        await target.Started.Task;
+        Assert.That(jobTask.CancellationToken.CanBeCanceled, Is.True);
+
+        cancellationSource.Cancel();
+
+        Assert.That(jobTask.CancellationToken.IsCancellationRequested, Is.True);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
     }
 
     [Test]
@@ -299,6 +370,7 @@ public class JobTaskExecutionServiceTests
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
 
         var result = await service.ExecuteAsync(job);
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
         eventPublisher.Verify(item => item.PublishAsync(
@@ -348,6 +420,7 @@ public class JobTaskExecutionServiceTests
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.ThrowAsynchronously))!);
 
         var result = (JobTask)await CreateService().ExecuteAsync(job);
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
         Assert.That(result.Status.Message, Does.Contain("asynchronous failure"));
@@ -359,13 +432,14 @@ public class JobTaskExecutionServiceTests
         using var cancellationSource = new CancellationTokenSource();
         var conditionService = new Mock<IJobExecutionConditionService>();
         conditionService
-            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), cancellationSource.Token))
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()))
             .Callback(() => cancellationSource.Cancel())
             .ThrowsAsync(new OperationCanceledException(cancellationSource.Token));
         var service = CreateService(executionConditionServiceOverride: conditionService.Object);
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
 
         var result = (JobTask)await service.ExecuteAsync(job, cancellationSource.Token);
+        await result.Task;
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
     }
@@ -463,6 +537,15 @@ public class JobTaskExecutionServiceTests
             Started.TrySetResult(true);
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
+
+        public async Task<string> RunUntilReleased()
+        {
+            Started.TrySetResult(true);
+            await Release.Task;
+            return "released";
+        }
+
+        public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void CaptureCancellationToken(CancellationToken cancellationToken)
         {
