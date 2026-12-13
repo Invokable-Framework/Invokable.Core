@@ -120,10 +120,58 @@ public class JobDescriptionBuilderTests
         Assert.That(description.MaxQueueDepth, Is.Null);
     }
 
+    [Test]
+    public void Timeout_stores_timeout_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithCancellationToken))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        var result = builder.Timeout(TimeSpan.FromMinutes(5));
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.Timeout, Is.EqualTo(TimeSpan.FromMinutes(5)));
+    }
+
+    [Test]
+    public void Timeout_throws_for_zero_or_negative_timeout()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Timeout(TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Timeout(TimeSpan.FromSeconds(-1)));
+        Assert.That(description.Timeout, Is.Null);
+    }
+
+    [Test]
+    public void Timeout_throws_configuration_exception_when_the_target_method_has_no_cancellation_token()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        var exception = Assert.Throws<Invokable.Exceptions.InvokableConfigurationException>(() => builder.Timeout(TimeSpan.FromMinutes(5)));
+
+        Assert.That(exception!.Message, Does.Contain("RunWithArgument"));
+        Assert.That(exception.Message, Does.Contain("CancellationToken"));
+        Assert.That(description.Timeout, Is.Null);
+    }
+
+    [Test]
+    public void Timeout_accepts_target_methods_with_cancellation_token()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithCancellationToken))!);
+
+        new JobDescriptionBuilder(description).Timeout(TimeSpan.FromMinutes(5));
+
+        Assert.That(description.Timeout, Is.EqualTo(TimeSpan.FromMinutes(5)));
+    }
+
     private sealed class TestTarget
     {
         public string RunWithArgument(string message) => message;
 
         public string RunWithOptionalArgument(string? optionalValue) => optionalValue ?? "empty";
+
+        public string RunWithCancellationToken(CancellationToken cancellationToken) => "token";
     }
 }

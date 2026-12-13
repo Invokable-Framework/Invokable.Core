@@ -11,6 +11,8 @@ public enum JobExecutionEventType
     Failed,
     /// <summary>Execution was cancelled.</summary>
     Cancelled,
+    /// <summary>Execution exceeded its configured timeout.</summary>
+    TimedOut,
     /// <summary>A pipeline stopped before the terminal invocation.</summary>
     PipelineStopped
 }

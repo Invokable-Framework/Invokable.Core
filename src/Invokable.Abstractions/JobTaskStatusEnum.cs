@@ -13,7 +13,9 @@
         Failed,
         /// <summary>Conditions or concurrency limits prevented execution.</summary>
         Skipped,
-        /// <summary>Cancellation prevented completion.</summary>
-        Cancelled
+        /// <summary>Cancellation stopped execution.</summary>
+        Cancelled,
+        /// <summary>Execution exceeded its configured timeout.</summary>
+        TimedOut
     }
 }

@@ -30,4 +30,9 @@ public interface IJobDescriptionBuilder
     /// <returns>The same builder instance.</returns>
     /// <remarks>Queueing requires a concurrency limit configured through <see cref="TaskLimit"/>; the combination is validated when the job is created.</remarks>
     IJobDescriptionBuilder Queueable(int maxQueue = 0);
+
+    /// <summary>Limits the duration of an execution; asynchronous target methods receive a cancellation token that fires when the timeout elapses.</summary>
+    /// <param name="timeout">The maximum duration of an execution; must be greater than zero.</param>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder Timeout(TimeSpan timeout);
 }

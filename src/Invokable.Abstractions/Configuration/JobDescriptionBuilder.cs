@@ -84,4 +84,23 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         jobDescription.MaxQueueDepth = maxQueue;
         return this;
     }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the timeout is zero or negative.</exception>
+    /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when the target method does not accept a cancellation token.</exception>
+    public IJobDescriptionBuilder Timeout(TimeSpan timeout)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
+
+        var parameters = jobDescription.TargetMethod.GetParameters();
+        if (!parameters.Any(parameter => parameter.ParameterType == typeof(CancellationToken)))
+        {
+            throw new Invokable.Exceptions.InvokableConfigurationException(
+                $"The job '{jobDescription.Id}' has a timeout configured, but its target method '{jobDescription.TargetMethod.DeclaringType?.FullName}.{jobDescription.TargetMethod.Name}' does not accept a CancellationToken. Methods must accept and honour the cancellation token so the execution can abort cooperatively.");
+        }
+
+        jobDescription.Timeout = timeout;
+        return this;
+    }
 }

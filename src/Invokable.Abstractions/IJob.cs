@@ -32,5 +32,8 @@ namespace Invokable
 
         /// <summary>Gets the maximum number of waiting executions; <see langword="null"/> means no queue, <c>0</c> means unbounded.</summary>
         int? MaxQueueDepth { get; }
+
+        /// <summary>Gets the maximum duration of an execution; <see langword="null"/> means unlimited.</summary>
+        TimeSpan? Timeout { get; }
     }
 }

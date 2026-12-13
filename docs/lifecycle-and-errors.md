@@ -6,6 +6,8 @@
 
 A target method can accept `CancellationToken` as a parameter and will receive the effective linked token. The effective token is also exposed on the job task handle through `IJobTask.CancellationToken`. Methods that do not accept a token can still be cancelled before invocation and after awaited asynchronous work, but synchronous code cannot be interrupted by the library while it is running.
 
+A configured timeout cancels the effective token as well; timed-out executions are recorded as `TimedOut` instead of `Cancelled`.
+
 ## Cancelling a running execution
 
 A running execution can be cancelled through its handle. `IJobTask.Cancel()` requests cancellation and returns whether it was requested; `IJobTask.CancelWait()` cancels and waits for the final state. `IJobTaskService` offers the same operations as `Cancel(jobTask)` and `CancelWait(jobTask)`. A job task that already finished rejects further cancellation requests.
@@ -35,4 +37,5 @@ Execution failures are reflected in the returned task's `Failed` status. The ori
 - `Completed`: the target invocation finished successfully;
 - `Skipped`: conditions or concurrency limits prevented execution;
 - `Cancelled`: cancellation stopped execution;
+- `TimedOut`: the execution exceeded its configured timeout;
 - `Failed`: an exception prevented successful completion.

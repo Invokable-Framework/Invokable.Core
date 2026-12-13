@@ -38,6 +38,18 @@ public class JobFactoryTests
     }
 
     [Test]
+    public void CreateJob_copies_timeout()
+    {
+        var description = new JobDescription("job-1", null, GetTargetMethodWithCancellationToken());
+        new JobDescriptionBuilder(description).Timeout(TimeSpan.FromSeconds(30));
+        var factory = CreateJobFactory();
+
+        var job = (Job)factory.CreateJob(description);
+
+        Assert.That(job.Timeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
+    }
+
+    [Test]
     public void CreateJob_throws_configuration_exception_when_queueable_without_task_limit()
     {
         var description = new JobDescription("job-1", null, TargetMethod());
@@ -123,6 +135,15 @@ public class JobFactoryTests
     private static MethodInfo TargetMethod()
     {
         return typeof(JobFactoryTests).GetMethod(nameof(TargetMethod))!;
+    }
+
+    private static MethodInfo GetTargetMethodWithCancellationToken()
+    {
+        return typeof(JobFactoryTests).GetMethod(nameof(TargetMethodWithCancellationToken), BindingFlags.NonPublic | BindingFlags.Static)!;
+    }
+
+    private static void TargetMethodWithCancellationToken(CancellationToken cancellationToken)
+    {
     }
 
     private sealed class TestFeature

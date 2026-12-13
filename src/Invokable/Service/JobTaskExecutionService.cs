@@ -183,8 +183,20 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private async Task ExecuteLifecycleAsync(JobTask jobTask, CancellationTokenSource linkedCancellationSource)
     {
         using var linkedSource = linkedCancellationSource;
-        var effectiveCancellationToken = linkedSource.Token;
         var job = jobTask.Job;
+
+        // The timeout source is part of the effective token chain, so asynchronous target methods abort cooperatively.
+        using var timeoutSource = job.Timeout.HasValue ? new CancellationTokenSource(job.Timeout.Value) : null;
+        using var effectiveSource = timeoutSource is null
+            ? null
+            : CancellationTokenSource.CreateLinkedTokenSource(linkedSource.Token, timeoutSource.Token);
+        var effectiveCancellationToken = effectiveSource?.Token ?? linkedSource.Token;
+
+        CancellationTokenRegistration timeoutRegistration = default;
+        if (timeoutSource is not null)
+        {
+            timeoutRegistration = timeoutSource.Token.Register(() => MarkTimedOut(jobTask, job, job.Timeout!.Value));
+        }
 
         using var loggingScope = logger.BeginScope(new Dictionary<string, object>
         {
@@ -214,16 +226,28 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
         catch (OperationCanceledException) when (effectiveCancellationToken.IsCancellationRequested)
         {
-            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled.");
-            logger.LogWarning("Job execution was cancelled.");
-            if (executionContext is not null)
+            if (timeoutSource is not null && timeoutSource.IsCancellationRequested)
             {
-                await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Cancelled, executionContext, message: jobTask.Status.Message), CancellationToken.None);
+                TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {job.Timeout.Value}."));
+                logger.LogWarning("Job execution timed out after {Timeout}.", job.Timeout.Value);
+                if (executionContext is not null)
+                {
+                    await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.TimedOut, executionContext, message: jobTask.Status.Message), CancellationToken.None);
+                }
+            }
+            else
+            {
+                TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled."));
+                logger.LogWarning("Job execution was cancelled.");
+                if (executionContext is not null)
+                {
+                    await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Cancelled, executionContext, message: jobTask.Status.Message), CancellationToken.None);
+                }
             }
         }
         catch (Exception exception)
         {
-            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message);
+            TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message));
             logger.LogError(exception, "Job execution failed.");
             if (executionContext is not null)
             {
@@ -232,18 +256,62 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
         finally
         {
-            jobTask.EndDate = DateTime.UtcNow;
+            timeoutRegistration.Dispose();
+
+            if (!jobTask.EndDate.HasValue)
+            {
+                jobTask.EndDate = DateTime.UtcNow;
+            }
+
             logger.LogDebug(
                 "Job execution ended with status {JobTaskStatus}. Execution duration: {ExecutionDuration}. Total duration: {TotalDuration}.",
                 jobTask.Status.Status,
                 jobTask.ExecutionDuration,
                 jobTask.TotalDuration);
-            jobTask.CompletionSource.TrySetResult();
 
-            if (job.MaxConcurrency.HasValue)
+            if (jobTask.CompletionSource.TrySetResult() && job.MaxConcurrency.HasValue)
             {
                 jobQueueService.OnExecutionCompleted(job);
             }
+        }
+    }
+
+    /// <summary>Sets a terminal status of a job task unless it is already terminal; guards against races with the timeout timer.</summary>
+    /// <param name="jobTask">The job task to update.</param>
+    /// <param name="status">The terminal status to set.</param>
+    /// <returns><see langword="true"/> when the status was set.</returns>
+    private static bool TrySetTerminalStatus(JobTask jobTask, JobTaskStatus status)
+    {
+        if (jobTask.Status.Status is not (JobTaskStatusEnum.Pending or JobTaskStatusEnum.Running))
+        {
+            return false;
+        }
+
+        jobTask.Status = status;
+        return true;
+    }
+
+    /// <summary>Marks a job task as timed out when its timeout elapses; synchronous target methods cannot be interrupted, so this closes the bookkeeping while their thread may still run.</summary>
+    /// <param name="jobTask">The job task to time out.</param>
+    /// <param name="job">The job of the execution.</param>
+    /// <param name="timeout">The configured timeout.</param>
+    private void MarkTimedOut(JobTask jobTask, IJob job, TimeSpan timeout)
+    {
+        if (!TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {timeout}.")))
+        {
+            return;
+        }
+
+        if (!jobTask.EndDate.HasValue)
+        {
+            jobTask.EndDate = DateTime.UtcNow;
+        }
+
+        logger.LogWarning("Job execution {JobTaskId} timed out after {Timeout}.", jobTask.JobTaskId, timeout);
+
+        if (jobTask.CompletionSource.TrySetResult() && job.MaxConcurrency.HasValue)
+        {
+            jobQueueService.OnExecutionCompleted(job);
         }
     }
 
@@ -274,7 +342,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
         if (!executionConditionResult.CanExecute)
         {
-            jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, executionConditionResult.Message);
+            TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Skipped, executionConditionResult.Message));
             logger.LogWarning("Job {JobName} skipped due to execution conditions: {Reason}", jobTask.Job.Name, executionConditionResult.Message);
             return false;
         }
@@ -311,7 +379,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed");
+        TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed"));
         logger.LogDebug("Job execution completed successfully.");
     }
 

@@ -40,7 +40,8 @@ namespace Invokable.Factory
                 Features = BuildJobFeatures(jobDescription),
                 DefaultArguments = jobDescription.DefaultArguments,
                 MaxConcurrency = jobDescription.MaxConcurrency,
-                MaxQueueDepth = jobDescription.MaxQueueDepth
+                MaxQueueDepth = jobDescription.MaxQueueDepth,
+                Timeout = jobDescription.Timeout
             };
 
             return job;

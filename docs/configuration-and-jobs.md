@@ -132,3 +132,18 @@ A queued execution keeps its `Pending` status until a slot becomes free, and the
 Queueing requires a concurrency limit; the combination is validated when the job is created. An execution that can neither start nor be queued — a full bounded queue, or a limit without a queue — is skipped: it is recorded with the `Skipped` status and completes immediately, so signalling never throws. Applications that must not lose executions should use an unbounded queue.
 
 The queue service also exposes read-only access to its state: `ReadQueuedTasks(job)` lists the waiting executions in arrival order, `ReadQueueLength(job)` returns their count, and `ReadRunningCount(job)` returns the number of executions that currently hold a concurrency slot.
+
+## Timeouts
+
+A job can limit the duration of its executions through `Timeout`:
+
+```csharp
+description.Id("report-generator")
+	.Timeout(TimeSpan.FromMinutes(5));
+```
+
+The timeout measures the execution — from the moment it starts (after queueing) until it ends. Conditions, middleware, and the target invocation are all covered; the time an execution waits in the queue is not measured. Asynchronous target methods receive a cancellation token that fires when the timeout elapses, so they abort cooperatively. Synchronous target methods cannot be interrupted; their bookkeeping is closed as `TimedOut` while their thread may still run in the background. Executions that exceed the timeout are recorded with the `TimedOut` status and published as `TimedOut` events.
+
+A timeout requires the target method to accept a `CancellationToken`; the registration fails otherwise. The method must honour the token — asynchronously by passing it on, synchronously by polling — otherwise the execution is recorded as `TimedOut` while its work continues in the background.
+
+Synchronous target methods block one thread-pool thread per running execution. Prefer asynchronous methods for workloads with many concurrent executions.

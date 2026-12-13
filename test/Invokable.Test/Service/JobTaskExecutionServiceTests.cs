@@ -436,6 +436,53 @@ public class JobTaskExecutionServiceTests
     }
 
     [Test]
+    public async Task ExecuteAsync_marks_job_timed_out_when_the_timeout_elapses()
+    {
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object, eventPublisher: eventPublisher.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilCancelled))!)
+        {
+            Timeout = TimeSpan.FromMilliseconds(50)
+        };
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.TimedOut));
+        Assert.That(jobTask.Status.Message, Does.Contain("timed out"));
+        Assert.That(jobTask.EndDate, Is.Not.Null);
+        eventPublisher.Verify(item => item.PublishAsync(
+            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.TimedOut),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_marks_synchronous_job_timed_out_while_its_thread_is_still_running()
+    {
+        var target = new TestTarget();
+        var service = CreateService();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunBlocked))!)
+        {
+            Timeout = TimeSpan.FromMilliseconds(50)
+        };
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.TimedOut));
+        Assert.That(jobTask.StartDate, Is.Not.Null);
+        Assert.That(jobTask.EndDate, Is.Not.Null);
+    }
+
+    [Test]
     public async Task ExecuteAsync_publishes_job_lifecycle_events()
     {
         var eventPublisher = new Mock<IInvokableEventPublisher>();
@@ -692,6 +739,12 @@ public class JobTaskExecutionServiceTests
             Started.TrySetResult(true);
             await Release.Task;
             return "released";
+        }
+
+        public void RunBlocked(CancellationToken cancellationToken)
+        {
+            // Deliberately ignores the token to document the synchronous orphan behaviour.
+            Thread.Sleep(5000);
         }
 
         public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

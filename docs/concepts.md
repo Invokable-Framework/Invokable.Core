@@ -30,7 +30,7 @@ The task exposes these timestamps, all in UTC:
 
 `StartDate` and `ExecutionDuration` remain unset when cancellation happens before execution starts. `EndDate` and `TotalDuration` are still available.
 
-The final `Status` is represented by `JobTaskStatus`. The possible status values are `Pending`, `Running`, `Completed`, `Failed`, `Skipped`, and `Cancelled`. A target-method return value is available through `Result`.
+The final `Status` is represented by `JobTaskStatus`. The possible status values are `Pending`, `Running`, `Completed`, `Failed`, `Skipped`, `Cancelled`, and `TimedOut`. A target-method return value is available through `Result`.
 
 `ExecuteAsync` signals an execution and returns immediately with the job task handle. The handle is updated live while the execution runs in the background: its `Task` property completes when the lifecycle has finished, and its `CancellationToken` is the token the execution runs under. Its `Arguments` dictionary contains the effective argument values of the execution — the default arguments of the job merged with the explicit arguments of the signal.
 
