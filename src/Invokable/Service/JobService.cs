@@ -1,8 +1,11 @@
 ﻿using Invokable.Configuration;
+using Invokable.Exceptions;
 using Invokable.Factory;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
@@ -15,7 +18,7 @@ namespace Invokable.Service;
 /// <remarks>The service rejects duplicate job identifiers within its lifetime.</remarks>
 public sealed class JobService : IJobService
 {
-    private readonly Dictionary<string, IJob> _jobs = new Dictionary<string, IJob>();
+    private readonly ConcurrentDictionary<string, IJob> _jobs = new ConcurrentDictionary<string, IJob>();
     private readonly ILogger<JobService> logger;
     private readonly IJobFactory jobFactory;
     private readonly IJobTaskService jobTaskService;
@@ -43,9 +46,55 @@ public sealed class JobService : IJobService
 
         var job = jobFactory.CreateJob(jobDescription);
 
-        _jobs.Add(jobDescription.Id, job);
+        if (!_jobs.TryAdd(jobDescription.Id, job))
+        {
+            throw new InvalidOperationException($"A job with the ID '{jobDescription.Id}' already exists.");
+        }
 
         return job;
+    }
+
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <returns>The registered job.</returns>
+    /// <exception cref="JobNotFoundException">Thrown when no job with the identifier is registered.</exception>
+    public IJob Read(string jobId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
+        if (!_jobs.TryGetValue(jobId, out var job))
+        {
+            throw new JobNotFoundException(jobId);
+        }
+
+        return job;
+    }
+
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <returns>The registered job, or <see langword="null"/> when no job with the identifier is registered.</returns>
+    public IJob? Find(string jobId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
+        return _jobs.TryGetValue(jobId, out var job) ? job : null;
+    }
+
+    /// <inheritdoc />
+    /// <returns>A snapshot of all registered jobs.</returns>
+    public IReadOnlyCollection<IJob> ReadAll()
+    {
+        return _jobs.Values.ToArray();
+    }
+
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <returns><see langword="true"/> when the job was registered and has been removed.</returns>
+    public bool Remove(string jobId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
+        return _jobs.TryRemove(jobId, out _);
     }
 
     /// <inheritdoc />

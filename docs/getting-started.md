@@ -35,7 +35,7 @@ var job = jobService.Add<MyWorker>(worker => worker.RunAsync);
 var jobTask = await jobService.ExecuteAsync(job, cancellationToken);
 ```
 
-The returned `IJobTask` contains the final status, the method result, a unique `JobTaskId`, and timing metadata.
+The returned `IJobTask` contains the final status, the method result, a unique `JobTaskId`, and timing metadata. Executions are recorded and can be queried later through `IJobTaskService`.
 
 ## Configure a job
 
@@ -50,6 +50,8 @@ var job = jobService.Add<MyWorker>(
 ```
 
 Use `AsScoped` when a fresh target object should be created for each execution. Use `AsSingleton` when the same automatically created target object should be reused for that job. Explicit target objects remain owned by the caller.
+
+The stable identifier also enables lookups after registration. `jobService.Read("worker-run")` returns the registered job and throws `JobNotFoundException` when the identifier is unknown, while `jobService.Find` returns `null` instead.
 
 ## Complete example
 

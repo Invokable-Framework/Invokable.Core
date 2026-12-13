@@ -14,6 +14,8 @@ Invokable.Core separates a reusable job definition from one concrete execution o
 
 A job definition can be executed more than once. Each execution receives its own `IJobTask`.
 
+Registered jobs can be read back through `IJobService`: `Read` returns the job for an identifier and throws `JobNotFoundException` when it is not registered, `Find` returns `null` instead, `ReadAll` returns a snapshot of every registered job, and `Remove` unregisters a job.
+
 ## Job task
 
 `IJobTask` represents one execution. Its `JobTaskId` is a new `Guid` for every execution and is the primary correlation value for logs and events.
@@ -29,6 +31,15 @@ The task exposes these timestamps, all in UTC:
 `StartDate` and `ExecutionDuration` remain unset when cancellation happens before execution starts. `EndDate` and `TotalDuration` are still available.
 
 The final `Status` is represented by `JobTaskStatus`. The possible status values are `Pending`, `Running`, `Completed`, `Failed`, `Skipped`, and `Cancelled`. A target-method return value is available through `Result`.
+
+## Recorded job tasks
+
+`IJobTaskService` records every executed job task after its execution finished. Failed, cancelled, and skipped executions are recorded as well. The recordings can be queried for diagnostics and status views:
+
+- `ReadTask(jobTaskId)` returns one recorded task and throws `JobTaskNotFoundException` when the identifier is unknown;
+- `FindTask(jobTaskId)` returns one recorded task or `null`;
+- `ReadTasks(job)` returns the tasks recorded for one job;
+- `ReadAllTasks()` returns every recorded task.
 
 ## Execution context
 

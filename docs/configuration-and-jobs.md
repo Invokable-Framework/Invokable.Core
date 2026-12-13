@@ -15,6 +15,24 @@ builder.AddJob<MyWorker>(worker => worker.RunAsync, description =>
 
 The same job can later be created through `IJobService` and executed when the application needs it.
 
+## Reading and removing jobs
+
+Registered jobs can be looked up through `IJobService` by their identifier:
+
+```csharp
+var job = jobService.Read("worker-run");   // throws JobNotFoundException when the identifier is not registered
+var found = jobService.Find("worker-run"); // returns null when the identifier is not registered
+var all = jobService.ReadAll();            // snapshot of all registered jobs
+```
+
+`Remove` unregisters a job and returns whether it was registered:
+
+```csharp
+var removed = jobService.Remove("worker-run");
+```
+
+Removing a job does not dispose a cached singleton target object; the target-object cache retains ownership until it is disposed.
+
 ## Method results
 
 Invokable.Core understands ordinary return values as well as `Task`, `Task<T>`, `ValueTask`, and `ValueTask<T>`. The completed value of a generic asynchronous method is stored in `IJobTask.Result`.

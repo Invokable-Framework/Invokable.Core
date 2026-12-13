@@ -1,7 +1,9 @@
 using Invokable.Configuration;
+using Invokable.Exceptions;
 using Invokable.Factory;
 using Microsoft.Extensions.Logging;
 using Moq;
+using System;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Threading;
@@ -108,6 +110,115 @@ public class JobServiceTests
 
         Assert.That(result, Is.SameAs(expectedTask));
         taskService.Verify(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void Read_returns_registered_job()
+    {
+        var expectedJob = new Mock<IJob>().Object;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(expectedJob);
+
+        var service = CreateService(factory);
+        service.Add(new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+
+        var result = service.Read("job-1");
+
+        Assert.That(result, Is.SameAs(expectedJob));
+    }
+
+    [Test]
+    public void Read_throws_job_not_found_exception_for_unknown_id()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        var exception = Assert.Throws<JobNotFoundException>(() => service.Read("unknown"));
+
+        Assert.That(exception!.JobId, Is.EqualTo("unknown"));
+        Assert.That(exception.Message, Does.Contain("unknown"));
+    }
+
+    [Test]
+    public void Read_throws_argument_exception_for_invalid_id()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.Throws<ArgumentNullException>(() => service.Read(null!));
+        Assert.Throws<ArgumentException>(() => service.Read("  "));
+    }
+
+    [Test]
+    public void Find_returns_registered_job()
+    {
+        var expectedJob = new Mock<IJob>().Object;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(expectedJob);
+
+        var service = CreateService(factory);
+        service.Add(new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+
+        var result = service.Find("job-1");
+
+        Assert.That(result, Is.SameAs(expectedJob));
+    }
+
+    [Test]
+    public void Find_returns_null_for_unknown_id()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.That(service.Find("unknown"), Is.Null);
+    }
+
+    [Test]
+    public void ReadAll_returns_all_registered_jobs()
+    {
+        var job1 = new Mock<IJob>().Object;
+        var job2 = new Mock<IJob>().Object;
+        var factory = new Mock<IJobFactory>();
+        factory
+            .SetupSequence(item => item.CreateJob(It.IsAny<JobDescription>()))
+            .Returns(job1)
+            .Returns(job2);
+
+        var service = CreateService(factory);
+        service.Add(new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+        service.Add(new JobDescription("job-2", null, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+
+        var result = service.ReadAll();
+
+        Assert.That(result, Is.EquivalentTo(new[] { job1, job2 }));
+    }
+
+    [Test]
+    public void ReadAll_returns_empty_collection_when_no_jobs_are_registered()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.That(service.ReadAll(), Is.Empty);
+    }
+
+    [Test]
+    public void Remove_removes_registered_job()
+    {
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
+
+        var service = CreateService(factory);
+        service.Add(new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!));
+
+        var removed = service.Remove("job-1");
+
+        Assert.That(removed, Is.True);
+        Assert.That(service.Find("job-1"), Is.Null);
+    }
+
+    [Test]
+    public void Remove_returns_false_for_unknown_id()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.That(service.Remove("unknown"), Is.False);
     }
 
     private static JobService CreateService(Mock<IJobFactory> factory)

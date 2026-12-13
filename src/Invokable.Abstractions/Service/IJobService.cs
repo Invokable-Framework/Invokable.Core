@@ -1,4 +1,5 @@
 ﻿using Invokable.Configuration;
+using Invokable.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -35,6 +36,27 @@ public interface IJobService
     /// <param name="configure">Optional configuration for the generated job description.</param>
     /// <returns>The created runtime job.</returns>
     IJob Add<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null);
+
+    /// <summary>Reads a registered job by its identifier.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <returns>The registered job.</returns>
+    /// <exception cref="JobNotFoundException">Thrown when no job with the identifier is registered.</exception>
+    IJob Read(string jobId);
+
+    /// <summary>Finds a registered job by its identifier.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <returns>The registered job, or <see langword="null"/> when no job with the identifier is registered.</returns>
+    IJob? Find(string jobId);
+
+    /// <summary>Reads all registered jobs.</summary>
+    /// <returns>A snapshot of all registered jobs.</returns>
+    IReadOnlyCollection<IJob> ReadAll();
+
+    /// <summary>Removes a job from the registry.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <returns><see langword="true"/> when the job was registered and has been removed.</returns>
+    /// <remarks>Removing a job does not dispose a cached singleton target object; the target-object cache retains ownership until it is disposed.</remarks>
+    bool Remove(string jobId);
 
     /// <summary>Executes a job and blocks until its task result is available.</summary>
     /// <param name="job">The job to execute.</param>

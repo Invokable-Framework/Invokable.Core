@@ -23,6 +23,8 @@ The library provides:
 - execution conditions and ordered middleware;
 - scoped and singleton target-object lifetimes;
 - cancellation and application-shutdown support;
+- a job registry with read, find, list, and remove operations;
+- recorded job tasks that can be queried after execution;
 - typed extension events;
 - structured logging and execution diagnostics.
 

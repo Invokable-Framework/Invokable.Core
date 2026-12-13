@@ -15,7 +15,9 @@ Useful assertions include:
 - disposal of scoped and singleton target objects;
 - event publication;
 - the presence and ordering of middleware;
-- diagnostic catalog contents.
+- diagnostic catalog contents;
+- job lookups through `Read`, `Find`, and `ReadAll`;
+- recorded job tasks after execution.
 
 ## Integration tests
 

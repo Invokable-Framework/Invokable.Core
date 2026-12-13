@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Invokable.Exceptions;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
@@ -6,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Invokable.Service
 {
-    /// <summary>Delegates job execution to the task execution service.</summary>
+    /// <summary>Delegates job execution to the task execution service and records every executed job task.</summary>
     public interface IJobTaskService
     {
         /// <summary>Executes a job synchronously.</summary>
@@ -14,5 +15,25 @@ namespace Invokable.Service
 
         /// <summary>Executes a job asynchronously.</summary>
         Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default);
+
+        /// <summary>Reads a recorded job task by its identifier.</summary>
+        /// <param name="jobTaskId">The unique identifier of the job task.</param>
+        /// <returns>The recorded job task.</returns>
+        /// <exception cref="JobTaskNotFoundException">Thrown when no job task with the identifier is recorded.</exception>
+        IJobTask ReadTask(Guid jobTaskId);
+
+        /// <summary>Finds a recorded job task by its identifier.</summary>
+        /// <param name="jobTaskId">The unique identifier of the job task.</param>
+        /// <returns>The recorded job task, or <see langword="null"/> when no job task with the identifier is recorded.</returns>
+        IJobTask? FindTask(Guid jobTaskId);
+
+        /// <summary>Reads all job tasks that were recorded for a job.</summary>
+        /// <param name="job">The job whose recorded tasks are returned.</param>
+        /// <returns>A snapshot of the recorded job tasks, or an empty collection when nothing was recorded.</returns>
+        IReadOnlyCollection<IJobTask> ReadTasks(IJob job);
+
+        /// <summary>Reads all recorded job tasks.</summary>
+        /// <returns>A snapshot of all recorded job tasks.</returns>
+        IReadOnlyCollection<IJobTask> ReadAllTasks();
     }
 }

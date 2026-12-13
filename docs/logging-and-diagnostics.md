@@ -29,3 +29,13 @@ The following services expose the registrations used by the runtime:
 - `IExecutionPipelineCatalog` lists the ordered middleware types.
 
 These contracts are read-only by design. They are intended for diagnostics, health views, and administrative tooling, not for changing the execution graph at runtime.
+
+## Recorded job tasks
+
+Executed job tasks are recorded by `IJobTaskService` and remain queryable for the process lifetime. The recordings complement the log output with a structured history of executions, including their status, timestamps, and result:
+
+- `ReadTask(jobTaskId)` and `FindTask(jobTaskId)` look up a single execution by its `JobTaskId`; `ReadTask` throws `JobTaskNotFoundException` for an unknown identifier, `FindTask` returns `null`;
+- `ReadTasks(job)` lists the executions of one job;
+- `ReadAllTasks()` lists every recorded execution.
+
+The recordings are kept in memory and grow with every execution. Applications that execute jobs frequently should treat the history as process-scoped diagnostics.
