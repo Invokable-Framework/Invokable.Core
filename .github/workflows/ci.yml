@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, test ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore
+        run: dotnet restore Invokable.Core.slnx
+
+      - name: Build
+        run: dotnet build Invokable.Core.slnx -c Release --no-restore
+
+      - name: Test
+        run: |
+          dotnet test test/Invokable.Test/Invokable.Test.csproj -c Release --no-build
+          dotnet test test/Invokable.Abstractions.Test/Invokable.Abstractions.Test.csproj -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack Invokable.Core.slnx -c Release --no-build -o artifacts
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg

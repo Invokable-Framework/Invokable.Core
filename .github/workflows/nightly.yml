@@ -1,0 +1,46 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '0 2 * * *'   # täglich 02:00 UTC (= 03:00 MEZ / 04:00 MESZ)
+  workflow_dispatch:       # manuell im Actions-Tab auslösbar
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: develop      # der Nightly baut immer den develop-Stand
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore
+        run: dotnet restore Invokable.Core.slnx
+
+      - name: Build
+        run: dotnet build Invokable.Core.slnx -c Release --no-restore
+
+      - name: Test
+        run: |
+          dotnet test test/Invokable.Test/Invokable.Test.csproj -c Release --no-build
+          dotnet test test/Invokable.Abstractions.Test/Invokable.Abstractions.Test.csproj -c Release --no-build
+
+      - name: Pack nightly
+        run: |
+          NIGHTLY_DATE=$(date +%Y%m%d)
+          dotnet pack Invokable.Core.slnx -c Release --no-build -p:VersionSuffix=nightly.$NIGHTLY_DATE -o artifacts
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-packages
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+          retention-days: 14

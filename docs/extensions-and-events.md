@@ -55,3 +55,36 @@ public sealed class ReportCreatedHandler : IInvokableEventHandler<ReportCreated>
 Register the handler with `AddEventHandler<ReportCreated, ReportCreatedHandler>()`. Built-in job lifecycle events use the same publisher. Handler failures are logged and do not replace the outcome of the job execution.
 
 The event catalog and the pipeline and condition catalogs expose read-only registration information for diagnostics and administration views.
+
+## Developing an extension library
+
+An extension library is its own repository and references `Invokable.Abstractions` as a NuGet package. During development under the umbrella solution (`Invokable.Net.slnx`) the local projects are used instead — the switch is automatic through `Directory.Build.props` inheritance:
+
+```xml
+<!-- Invokable.Retry.csproj -->
+<ItemGroup Condition="'$(UseLocalInvokable)' == 'true'">
+	<!-- Development under the umbrella solution: local projects. -->
+	<ProjectReference Include="..\Invokable.Core\src\Invokable.Abstractions\Invokable.Abstractions.csproj" />
+</ItemGroup>
+
+<ItemGroup Condition="'$(UseLocalInvokable)' != 'true'">
+	<!-- Standalone repository builds and CI: NuGet packages. -->
+	<PackageReference Include="Invokable.Abstractions" Version="0.1.0" />
+</ItemGroup>
+```
+
+- Opening the umbrella solution sets `UseLocalInvokable=true` through the `Directory.Build.props` at the solution root — Core changes take effect immediately.
+- Building the extension repository standalone does not see that file — NuGet packages are used.
+- Until `Invokable.Abstractions` is published to nuget.org, standalone restores need a local folder feed: pack the abstractions into a local folder and list it as a source in a `nuget.config` of the extension.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+	<packageSources>
+		<add key="local" value="./local-feed" />
+		<add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+	</packageSources>
+</configuration>
+```
+
+The folder is not part of the repository; an empty folder source makes restore fall back to nuget.org.
