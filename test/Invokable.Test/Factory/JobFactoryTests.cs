@@ -50,6 +50,19 @@ public class JobFactoryTests
     }
 
     [Test]
+    public void CreateJob_copies_logger_settings()
+    {
+        var description = new JobDescription("job-1", null, GetTargetMethodWithCancellationToken());
+        new JobDescriptionBuilder(description).ApplicationLogger();
+        var factory = CreateJobFactory();
+
+        var job = factory.CreateJob(description);
+
+        Assert.That(job.LoggerKind, Is.EqualTo(JobLoggerKind.Application));
+        Assert.That(job.Logger, Is.Null);
+    }
+
+    [Test]
     public void CreateJob_throws_configuration_exception_when_queueable_without_task_limit()
     {
         var description = new JobDescription("job-1", null, TargetMethod());

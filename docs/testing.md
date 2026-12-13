@@ -17,7 +17,12 @@ Useful assertions include:
 - the presence and ordering of middleware;
 - diagnostic catalog contents;
 - job lookups through `Read`, `Find`, and `ReadAll`;
-- recorded job tasks after execution.
+- recorded job tasks after execution;
+- journal entries — start, end with status, and entries written by the target method through the injected `ILogger`;
+- the `State` of a running execution;
+- queue behaviour: a second execution stays `Pending` until the first finishes (`TaskLimit`/`Queueable`);
+- `TimedOut` after a configured timeout;
+- forwarded entries of a custom job logger.
 
 ## Integration tests
 

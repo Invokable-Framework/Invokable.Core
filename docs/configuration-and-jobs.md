@@ -52,7 +52,8 @@ Target-method parameters are resolved in this order:
 1. explicit execution arguments and job default arguments, matched by parameter name;
 2. `IJobExecutionContext` and compatible context types;
 3. `CancellationToken`;
-4. the current scoped service provider.
+4. the job logger through `ILogger`;
+5. the current scoped service provider.
 
 Default arguments are configured fluently on the job description and are validated against the target method at registration time:
 

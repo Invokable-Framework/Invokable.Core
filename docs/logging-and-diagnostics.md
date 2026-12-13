@@ -6,10 +6,42 @@ Invokable.Core uses `Microsoft.Extensions.Logging` and keeps normal information-
 
 - `Information`: a job execution has started.
 - `Debug`: conditions, condition groups, pipeline steps, target invocation, completion, and elapsed times.
-- `Warning`: cancellation or a job skipped by conditions.
+- `Warning`: cancellation, a job skipped by conditions or concurrency limits, or a timed-out execution.
 - `Error`: an execution, condition, target-object, or other unrecoverable failure.
 
 Every execution creates a logging scope containing `JobTaskId` and `JobName`. Configure your normal application logging provider to include scope values in its output.
+
+## Job logger and journal
+
+Every job has its own logger. It records every entry — including start and end with the final status — in the journal of the job task, and forwards entries to a configured target. Three builder methods choose the target:
+
+- `NullLogger()` (the default): journal only;
+- `ApplicationLogger()`: journal plus the logging of the host application — the logger resolved from dependency injection (`ILoggerFactory`), using the job name as category;
+- `UseLogger(ILogger logger)`: journal plus the supplied logger.
+
+```csharp
+description.Id("report")
+	.ApplicationLogger();
+```
+
+The logger is available through the execution context and can be injected into the target method as `ILogger`:
+
+```csharp
+public async Task GenerateAsync(ILogger logger, CancellationToken cancellationToken)
+{
+	logger.LogInformation("Generating report...");
+	...
+}
+```
+
+Forwarded entries carry the correlation scope (`JobTaskId`, `JobName`). The journal of a task is readable at any time — including while the task is still running:
+
+```csharp
+foreach (var entry in jobTask.Journal)
+{
+	Console.WriteLine($"{entry.Timestamp:O} [{entry.Level}] {entry.Message}");
+}
+```
 
 The library measures condition and pipeline durations with `Stopwatch`. At `Debug` level it records:
 

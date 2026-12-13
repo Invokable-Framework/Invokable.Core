@@ -30,11 +30,11 @@ The task exposes these timestamps, all in UTC:
 
 `StartDate` and `ExecutionDuration` remain unset when cancellation happens before execution starts. `EndDate` and `TotalDuration` are still available.
 
-The final `Status` is represented by `JobTaskStatus`. The possible status values are `Pending`, `Running`, `Completed`, `Failed`, `Skipped`, `Cancelled`, and `TimedOut`. A target-method return value is available through `Result`.
+The final `Status` is represented by `JobTaskStatus`. The possible status values are `Pending`, `Running`, `Completed`, `Failed`, `Skipped`, `Cancelled`, and `TimedOut`. A target-method return value is available through `Result`. Every task also keeps a journal of the log entries created during its execution (`Timestamp`, `Level`, `Message`); the logger of the execution is available through the context and as an `ILogger` parameter. A running execution can carry progress information: the target method sets `State` through the context, and it is readable on the task at any time — for example for dashboards.
 
 `ExecuteAsync` signals an execution and returns immediately with the job task handle. The handle is updated live while the execution runs in the background: its `Task` property completes when the lifecycle has finished, and its `CancellationToken` is the token the execution runs under. Its `Arguments` dictionary contains the effective argument values of the execution — the default arguments of the job merged with the explicit arguments of the signal.
 
-A running execution can also be cancelled through its handle: `Cancel()` requests cancellation and returns whether it was requested, and `CancelWait()` cancels and waits for the final state. `IJobTaskService` exposes the same operations as `Cancel(jobTask)` and `CancelWait(jobTask)`.
+A running execution can be cancelled through the job task service: `Cancel(jobTask)` requests cancellation and returns whether it was requested, and `CancelWait(jobTask)` cancels and waits for the final state. A job task that already finished rejects further cancellation requests.
 
 ## Recorded job tasks
 
@@ -52,6 +52,7 @@ A running execution can also be cancelled through its handle: `Cancel()` request
 - the current `JobTask`;
 - the scoped `IServiceProvider` used for the execution;
 - the execution `SignalDate`;
+- the job logger and a settable `State` for progress information;
 - an `Items` dictionary for sharing data during the execution.
 
 The context is intentionally scoped to one execution. It is not a global state container.

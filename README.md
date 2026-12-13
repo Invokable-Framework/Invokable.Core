@@ -18,13 +18,18 @@ This approach does not try to turn Invokable.Core into a replacement for every o
 
 The library provides:
 
-- synchronous and asynchronous job execution;
-- dependency injection for target-method parameters;
-- execution conditions and ordered middleware;
+- synchronous and asynchronous job execution with fire-and-forget signalling;
+- dependency injection for target-method parameters, including the job logger;
+- arguments per execution and default arguments per job;
+- execution conditions and ordered, immutable middleware;
+- a concurrency limit per job with an optional FIFO queue;
+- a timeout per job with the `TimedOut` status;
 - scoped and singleton target-object lifetimes;
-- cancellation and application-shutdown support;
+- cancellation, per-execution state, and application-shutdown support;
 - a job registry with read, find, list, and remove operations;
 - recorded job tasks that can be queried while running and after completion;
+- a per-task journal of every log entry;
+- features as the extension point for job-level configuration;
 - typed extension events;
 - structured logging and execution diagnostics.
 

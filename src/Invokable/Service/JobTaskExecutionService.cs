@@ -1,9 +1,11 @@
-﻿using Invokable.Exceptions;
+﻿using Invokable.Configuration;
+using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -204,16 +206,19 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             ["JobName"] = job.Name
         });
         JobExecutionContext? executionContext = null;
+        JobTaskLogger? jobLogger = null;
 
         try
         {
             await using var serviceScope = serviceScopeFactory.CreateAsyncScope();
             var scopedServiceProvider = serviceScope.ServiceProvider;
-            executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, jobTask.SignalDate);
+            jobLogger = CreateJobLogger(job, jobTask, scopedServiceProvider);
+            executionContext = new JobExecutionContext(jobTask, scopedServiceProvider, jobTask.SignalDate, jobLogger);
 
             effectiveCancellationToken.ThrowIfCancellationRequested();
             jobTask.StartDate = DateTime.UtcNow;
             logger.LogInformation("Job execution started.");
+            jobLogger.LogInformation("Job execution started.");
             await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Started, executionContext), effectiveCancellationToken);
 
             if (!await ProcessExecutionConditionsAsync(executionContext, jobTask, effectiveCancellationToken))
@@ -249,6 +254,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         {
             TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message));
             logger.LogError(exception, "Job execution failed.");
+            jobLogger?.LogError(exception, "Job execution failed: {Message}", exception.Message);
             if (executionContext is not null)
             {
                 await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Failed, executionContext, exception), CancellationToken.None);
@@ -268,12 +274,31 @@ public class JobTaskExecutionService : IJobTaskExecutionService
                 jobTask.Status.Status,
                 jobTask.ExecutionDuration,
                 jobTask.TotalDuration);
+            jobLogger?.LogInformation("Job execution ended with status {JobTaskStatus}.", jobTask.Status.Status);
+            jobLogger?.Dispose();
 
             if (jobTask.CompletionSource.TrySetResult() && job.MaxConcurrency.HasValue)
             {
                 jobQueueService.OnExecutionCompleted(job);
             }
         }
+    }
+
+    /// <summary>Creates the job task logger; every entry is recorded in the journal and forwarded according to the logger kind of the job.</summary>
+    /// <param name="job">The job whose logger kind and custom logger are applied.</param>
+    /// <param name="jobTask">The job task whose journal receives every entry.</param>
+    /// <param name="scopedServiceProvider">The scoped provider used to resolve the logging of the host application.</param>
+    /// <returns>The logger of the execution.</returns>
+    private static JobTaskLogger CreateJobLogger(IJob job, JobTask jobTask, IServiceProvider scopedServiceProvider)
+    {
+        ILogger target = job.LoggerKind switch
+        {
+            JobLoggerKind.Custom => job.Logger ?? NullLogger.Instance,
+            JobLoggerKind.Application => scopedServiceProvider.GetService<ILoggerFactory>()?.CreateLogger(job.Name) ?? NullLogger.Instance,
+            _ => NullLogger.Instance
+        };
+
+        return new JobTaskLogger(jobTask, target);
     }
 
     /// <summary>Sets a terminal status of a job task unless it is already terminal; guards against races with the timeout timer.</summary>
@@ -383,21 +408,27 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         logger.LogDebug("Job execution completed successfully.");
     }
 
+    /// <summary>Invokes the target method; unwraps the TargetInvocationException while preserving the original stack trace.</summary>
+    private static object? InvokeTargetMethod(IJob job, object? targetObject, IJobExecutionContext executionContext, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return job.TargetMethod.Invoke(targetObject, ResolveParameters(job, executionContext, cancellationToken));
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            // Preserves the original stack trace so the debugger and the log point at the code that threw.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+            throw;   // unreachable; satisfies definite assignment
+        }
+    }
+
     private static async Task<object?> InvokeJobAsync(IJob job, object? targetObject, IJobExecutionContext executionContext, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(executionContext);
 
-        object? invocationResult;
-
-        try
-        {
-            invocationResult = job.TargetMethod.Invoke(targetObject, ResolveParameters(job, executionContext, cancellationToken));
-        }
-        catch (TargetInvocationException exception) when (exception.InnerException is not null)
-        {
-            throw exception.InnerException;
-        }
+        object? invocationResult = InvokeTargetMethod(job, targetObject, executionContext, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -466,6 +497,12 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             if (parameterType == typeof(CancellationToken))
             {
                 resolvedArguments[index] = cancellationToken;
+                continue;
+            }
+
+            if (parameterType == typeof(ILogger))
+            {
+                resolvedArguments[index] = executionContext.Logger;
                 continue;
             }
 

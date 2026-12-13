@@ -1,4 +1,6 @@
-﻿namespace Invokable.Configuration;
+﻿using Microsoft.Extensions.Logging;
+
+namespace Invokable.Configuration;
 
 /// <summary>Mutates a <see cref="JobDescription"/> during fluent job configuration.</summary>
 public class JobDescriptionBuilder : IJobDescriptionBuilder
@@ -109,6 +111,36 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
     public IJobDescriptionBuilder AddFeature<TFeature>(TFeature feature)
     {
         jobDescription.AddFeature(feature);
+        return this;
+    }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    public IJobDescriptionBuilder NullLogger()
+    {
+        jobDescription.LoggerKind = JobLoggerKind.Null;
+        jobDescription.Logger = null;
+        return this;
+    }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    public IJobDescriptionBuilder ApplicationLogger()
+    {
+        jobDescription.LoggerKind = JobLoggerKind.Application;
+        jobDescription.Logger = null;
+        return this;
+    }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when the logger is null; use <see cref="NullLogger"/> instead.</exception>
+    public IJobDescriptionBuilder UseLogger(ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+
+        jobDescription.LoggerKind = JobLoggerKind.Custom;
+        jobDescription.Logger = logger;
         return this;
     }
 }

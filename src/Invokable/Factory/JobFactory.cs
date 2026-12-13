@@ -40,7 +40,9 @@ namespace Invokable.Factory
                 DefaultArguments = jobDescription.DefaultArguments,
                 MaxConcurrency = jobDescription.MaxConcurrency,
                 MaxQueueDepth = jobDescription.MaxQueueDepth,
-                Timeout = jobDescription.Timeout
+                Timeout = jobDescription.Timeout,
+                LoggerKind = jobDescription.LoggerKind,
+                Logger = jobDescription.Logger
             };
 
             ApplyFeatures(jobDescription, job);

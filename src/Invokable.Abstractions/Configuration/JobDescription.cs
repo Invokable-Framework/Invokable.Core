@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -35,4 +36,10 @@ public sealed record JobDescription(string Id, object? TargetObject, MethodInfo 
 
     /// <summary>Gets the maximum duration of an execution; <see langword="null"/> means unlimited.</summary>
     public TimeSpan? Timeout { get; internal set; }
+
+    /// <summary>Gets the kind of logger the job uses; the default logs only into the journal of the job task.</summary>
+    public JobLoggerKind LoggerKind { get; internal set; } = JobLoggerKind.Null;
+
+    /// <summary>Gets the custom logger handed over through <c>UseLogger</c>; only set for <see cref="JobLoggerKind.Custom"/>.</summary>
+    public ILogger? Logger { get; internal set; }
 }

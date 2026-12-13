@@ -13,6 +13,12 @@ namespace Invokable
         /// <summary>Gets the UTC signal time of the associated job task.</summary>
         DateTime SignalDate { get; }
 
+        /// <summary>Gets the logger of this execution; every entry is recorded in the journal of the job task.</summary>
+        Microsoft.Extensions.Logging.ILogger Logger { get; }
+
+        /// <summary>Gets or sets the state of the running execution; the value is carried on the job task (for example for dashboards).</summary>
+        string? State { get; set; }
+
         /// <summary>Gets mutable state shared by extension components during this execution.</summary>
         Dictionary<object, object> Items { get; }
     }

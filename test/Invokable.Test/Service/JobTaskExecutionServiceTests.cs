@@ -483,6 +483,135 @@ public class JobTaskExecutionServiceTests
     }
 
     [Test]
+    public void Execute_preserves_the_stack_trace_of_synchronous_exceptions()
+    {
+        var customLogger = new CapturingLogger();
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.ThrowSynchronously))!)
+        {
+            LoggerKind = JobLoggerKind.Custom,
+            Logger = customLogger
+        };
+
+        CreateService().Execute(job);
+
+        var exception = customLogger.Exceptions.FirstOrDefault(item => item is not null);
+
+        Assert.That(exception, Is.Not.Null);
+        Assert.That(exception!.StackTrace, Does.Contain(nameof(TestTarget.ThrowSynchronously)));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_records_start_and_end_in_the_journal()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Journal, Has.Count.EqualTo(2));
+        Assert.That(jobTask.Journal[0].Message, Is.EqualTo("Job execution started."));
+        Assert.That(jobTask.Journal[^1].Message, Does.Contain("Job execution ended with status"));
+        Assert.That(jobTask.Journal[^1].Message, Does.Contain("Completed"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_forwards_entries_to_a_custom_logger()
+    {
+        var customLogger = new CapturingLogger();
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!)
+        {
+            LoggerKind = JobLoggerKind.Custom,
+            Logger = customLogger
+        };
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(customLogger.Messages, Has.Some.Contains("Job execution started."));
+        Assert.That(customLogger.Messages, Has.Some.Contains("Job execution ended with status"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_logs_into_the_journal_only_when_application_logging_is_not_configured()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!)
+        {
+            LoggerKind = JobLoggerKind.Application
+        };
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(jobTask.Journal, Is.Not.Empty);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_injects_the_job_logger_into_the_target_method()
+    {
+        var customLogger = new CapturingLogger();
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithLogger))!)
+        {
+            LoggerKind = JobLoggerKind.Custom,
+            Logger = customLogger
+        };
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(target.ReceivedLogger, Is.Not.Null);
+        Assert.That(customLogger.Messages, Has.Some.Contains("logged by the job"));
+        Assert.That(jobTask.Journal, Has.Some.Matches<JobTaskJournalEntry>(entry => entry.Message == "logged by the job"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_carries_the_state_of_the_running_execution()
+    {
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilReleasedWithContext))!);
+
+        var jobTask = await service.ExecuteAsync(job);
+        await target.Started.Task;
+
+        Assert.That(jobTask.State, Is.EqualTo("processing"));
+
+        target.Release.TrySetResult(true);
+        await jobTask.Task;
+
+        Assert.That(jobTask.State, Is.EqualTo("processing"));
+    }
+
+    private sealed class CapturingLogger : ILogger
+    {
+        public List<string> Messages { get; } = new();
+
+        public List<Exception?> Exceptions { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Messages.Add(formatter(state, exception));
+            Exceptions.Add(exception);
+        }
+    }
+
+    [Test]
     public async Task ExecuteAsync_publishes_job_lifecycle_events()
     {
         var eventPublisher = new Mock<IInvokableEventPublisher>();
@@ -607,6 +736,8 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
         Assert.That(result.Status.Message, Does.Contain("synchronous failure"));
+        Assert.That(result.Journal, Has.Some.Matches<JobTaskJournalEntry>(entry =>
+            entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure")));
     }
 
     [Test]
@@ -745,6 +876,21 @@ public class JobTaskExecutionServiceTests
         {
             // Deliberately ignores the token to document the synchronous orphan behaviour.
             Thread.Sleep(5000);
+        }
+
+        public ILogger? ReceivedLogger { get; private set; }
+
+        public void RunWithLogger(ILogger logger)
+        {
+            ReceivedLogger = logger;
+            logger.LogInformation("logged by the job");
+        }
+
+        public async Task RunUntilReleasedWithContext(IJobExecutionContext context)
+        {
+            context.State = "processing";
+            Started.TrySetResult(true);
+            await Release.Task;
         }
 
         public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

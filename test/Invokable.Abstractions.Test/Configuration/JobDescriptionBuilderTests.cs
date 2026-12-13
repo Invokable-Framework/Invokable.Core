@@ -179,6 +179,56 @@ public class JobDescriptionBuilderTests
         Assert.That(description.Features[typeof(object)], Is.SameAs(feature));
     }
 
+    [Test]
+    public void NullLogger_sets_kind_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        var result = builder.NullLogger();
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.LoggerKind, Is.EqualTo(JobLoggerKind.Null));
+        Assert.That(description.Logger, Is.Null);
+    }
+
+    [Test]
+    public void ApplicationLogger_sets_kind_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        var result = builder.ApplicationLogger();
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.LoggerKind, Is.EqualTo(JobLoggerKind.Application));
+        Assert.That(description.Logger, Is.Null);
+    }
+
+    [Test]
+    public void UseLogger_sets_custom_logger_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        var result = builder.UseLogger(logger);
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.LoggerKind, Is.EqualTo(JobLoggerKind.Custom));
+        Assert.That(description.Logger, Is.SameAs(logger));
+    }
+
+    [Test]
+    public void UseLogger_throws_for_null_logger()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        Assert.Throws<ArgumentNullException>(() => builder.UseLogger(null!));
+        Assert.That(description.LoggerKind, Is.EqualTo(JobLoggerKind.Null));
+    }
+
     private sealed class TestTarget
     {
         public string RunWithArgument(string message) => message;

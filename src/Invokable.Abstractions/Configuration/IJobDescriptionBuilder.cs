@@ -1,4 +1,6 @@
-﻿namespace Invokable.Configuration;
+﻿using Microsoft.Extensions.Logging;
+
+namespace Invokable.Configuration;
 
 /// <summary>Configures a job description while it is being registered.</summary>
 public interface IJobDescriptionBuilder
@@ -41,4 +43,17 @@ public interface IJobDescriptionBuilder
     /// <param name="feature">The feature description handed to the matching <see cref="Invokable.Factory.IJobFeatureFactory"/>.</param>
     /// <returns>The same builder instance.</returns>
     IJobDescriptionBuilder AddFeature<TFeature>(TFeature feature);
+
+    /// <summary>Configures the job to log only into the journal of the job task. This is the default.</summary>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder NullLogger();
+
+    /// <summary>Configures the job to log into the journal of the job task and to forward entries to the logging of the host application.</summary>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder ApplicationLogger();
+
+    /// <summary>Configures the job to log into the journal of the job task and to forward entries to the supplied logger.</summary>
+    /// <param name="logger">The logger that receives the forwarded entries.</param>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder UseLogger(ILogger logger);
 }

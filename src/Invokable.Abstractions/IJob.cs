@@ -35,5 +35,11 @@ namespace Invokable
 
         /// <summary>Gets the maximum duration of an execution; <see langword="null"/> means unlimited.</summary>
         TimeSpan? Timeout { get; }
+
+        /// <summary>Gets the kind of logger the job uses; the default logs only into the journal of the job task.</summary>
+        Configuration.JobLoggerKind LoggerKind { get; }
+
+        /// <summary>Gets the custom logger of the job; only set for <see cref="Configuration.JobLoggerKind.Custom"/>.</summary>
+        Microsoft.Extensions.Logging.ILogger? Logger { get; }
     }
 }

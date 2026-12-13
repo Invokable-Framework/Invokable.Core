@@ -10,7 +10,7 @@ A configured timeout cancels the effective token as well; timed-out executions a
 
 ## Cancelling a running execution
 
-A running execution can be cancelled through its handle. `IJobTask.Cancel()` requests cancellation and returns whether it was requested; `IJobTask.CancelWait()` cancels and waits for the final state. `IJobTaskService` offers the same operations as `Cancel(jobTask)` and `CancelWait(jobTask)`. A job task that already finished rejects further cancellation requests.
+A running execution is cancelled through the job task service. `IJobTaskService.Cancel(jobTask)` requests cancellation and returns whether it was requested; `IJobTaskService.CancelWait(jobTask)` cancels and waits for the final state. A job task that already finished rejects further cancellation requests. Cancellation reaches queued executions as well: a waiting execution ends as `Cancelled` when it is dequeued.
 
 ## Disposal
 
