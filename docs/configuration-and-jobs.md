@@ -101,3 +101,34 @@ When no explicit target object is supplied, Invokable.Core creates one through d
 - `Singleton` reuses one instance for the job and disposes it when the cache is disposed.
 
 If a target object is passed explicitly, Invokable.Core does not take ownership of it and does not dispose it.
+
+## Concurrency and queueing
+
+By default, a job runs in parallel as often as it is signalled. `TaskLimit` restricts the number of parallel executions of a job:
+
+```csharp
+services.AddInvokable(builder =>
+{
+	builder.ConfigureJobs(jobs =>
+	{
+		jobs.Add<MigrationWorker>(worker => worker.MigrateAsync, description =>
+		{
+			description.Id("migration").TaskLimit(1);
+		});
+	});
+});
+```
+
+With `Queueable`, executions that exceed the limit wait in a per-job FIFO queue instead of being rejected. `maxQueue` bounds the number of waiting executions; `0` (the default) means unbounded:
+
+```csharp
+description.Id("report-generator")
+	.TaskLimit(2)
+	.Queueable();
+```
+
+A queued execution keeps its `Pending` status until a slot becomes free, and the gap between `SignalDate` and `StartDate` measures its queue time. `Cancel` on a waiting execution cancels it; it ends as `Cancelled` when it is dequeued. Whether an execution is running or waiting is derived from `JobTaskStatus` (`Running` versus `Pending`).
+
+Queueing requires a concurrency limit; the combination is validated when the job is created. An execution that can neither start nor be queued — a full bounded queue, or a limit without a queue — is skipped: it is recorded with the `Skipped` status and completes immediately, so signalling never throws. Applications that must not lose executions should use an unbounded queue.
+
+The queue service also exposes read-only access to its state: `ReadQueuedTasks(job)` lists the waiting executions in arrival order, `ReadQueueLength(job)` returns their count, and `ReadRunningCount(job)` returns the number of executions that currently hold a concurrency slot.

@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
     {
         //TODO: Register Invokable services here
         services.AddSingleton<IJobFactory, JobFactory>();
+        services.AddSingleton<IJobQueueService, JobQueueService>();
 
         services.AddSingleton<IJobService>(serviceProvider =>
         {

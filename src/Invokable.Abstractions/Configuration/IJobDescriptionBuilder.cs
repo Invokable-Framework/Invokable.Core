@@ -19,4 +19,15 @@ public interface IJobDescriptionBuilder
     /// <exception cref="Exceptions.JobArgumentMismatchException">Thrown when the target method has no parameter with the supplied name.</exception>
     /// <remarks>Registering the same parameter again overwrites its previous default value.</remarks>
     IJobDescriptionBuilder Parameter(string name, object? value);
+
+    /// <summary>Limits the number of executions of the job that run in parallel.</summary>
+    /// <param name="concurrency">The maximum number of parallel executions; must be at least 1.</param>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder TaskLimit(int concurrency);
+
+    /// <summary>Queues executions that exceed the concurrency limit instead of rejecting them.</summary>
+    /// <param name="maxQueue">The maximum number of waiting executions; <c>0</c> means unbounded.</param>
+    /// <returns>The same builder instance.</returns>
+    /// <remarks>Queueing requires a concurrency limit configured through <see cref="TaskLimit"/>; the combination is validated when the job is created.</remarks>
+    IJobDescriptionBuilder Queueable(int maxQueue = 0);
 }

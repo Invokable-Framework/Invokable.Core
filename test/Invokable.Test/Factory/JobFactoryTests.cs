@@ -1,4 +1,5 @@
 using Invokable.Configuration;
+using Invokable.Exceptions;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Reflection;
 
@@ -21,6 +22,31 @@ public class JobFactoryTests
         Assert.That(result.TargetObject, Is.SameAs(target));
         Assert.That(result.TargetMethod, Is.EqualTo(method));
         Assert.That(result.Name, Is.EqualTo("job-1"));
+    }
+
+    [Test]
+    public void CreateJob_copies_concurrency_and_queue_settings()
+    {
+        var description = new JobDescription("job-1", null, TargetMethod());
+        new JobDescriptionBuilder(description).TaskLimit(2).Queueable(0);
+        var factory = CreateJobFactory();
+
+        var job = (Job)factory.CreateJob(description);
+
+        Assert.That(job.MaxConcurrency, Is.EqualTo(2));
+        Assert.That(job.MaxQueueDepth, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void CreateJob_throws_configuration_exception_when_queueable_without_task_limit()
+    {
+        var description = new JobDescription("job-1", null, TargetMethod());
+        new JobDescriptionBuilder(description).Queueable(0);
+        var factory = CreateJobFactory();
+
+        var exception = Assert.Throws<InvokableConfigurationException>(() => factory.CreateJob(description));
+
+        Assert.That(exception!.Message, Does.Contain("job-1"));
     }
 
     [Test]

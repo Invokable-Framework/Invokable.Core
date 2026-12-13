@@ -62,4 +62,26 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         jobDescription.DefaultArguments[name] = value;
         return this;
     }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the concurrency is less than 1.</exception>
+    public IJobDescriptionBuilder TaskLimit(int concurrency)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(concurrency, 1);
+
+        jobDescription.MaxConcurrency = concurrency;
+        return this;
+    }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the maximum queue depth is negative.</exception>
+    public IJobDescriptionBuilder Queueable(int maxQueue = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxQueue, 0);
+
+        jobDescription.MaxQueueDepth = maxQueue;
+        return this;
+    }
 }

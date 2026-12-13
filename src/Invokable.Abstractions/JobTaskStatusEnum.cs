@@ -11,7 +11,7 @@
         Completed,
         /// <summary>The task failed.</summary>
         Failed,
-        /// <summary>Conditions prevented execution.</summary>
+        /// <summary>Conditions or concurrency limits prevented execution.</summary>
         Skipped,
         /// <summary>Cancellation prevented completion.</summary>
         Cancelled

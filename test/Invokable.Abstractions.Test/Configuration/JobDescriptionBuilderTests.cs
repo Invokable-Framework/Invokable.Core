@@ -64,6 +64,62 @@ public class JobDescriptionBuilderTests
         Assert.That(description.DefaultArguments["optionalValue"], Is.Null);
     }
 
+    [Test]
+    public void TaskLimit_stores_concurrency_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        var result = builder.TaskLimit(2);
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.MaxConcurrency, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void TaskLimit_throws_for_concurrency_below_one()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.TaskLimit(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.TaskLimit(-3));
+        Assert.That(description.MaxConcurrency, Is.Null);
+    }
+
+    [Test]
+    public void Queueable_stores_max_queue_depth_and_returns_builder()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        var result = builder.Queueable(5);
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(description.MaxQueueDepth, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void Queueable_defaults_to_unbounded_queue_depth()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        builder.Queueable();
+
+        Assert.That(description.MaxQueueDepth, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Queueable_throws_for_negative_max_queue()
+    {
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var builder = new JobDescriptionBuilder(description);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Queueable(-1));
+        Assert.That(description.MaxQueueDepth, Is.Null);
+    }
+
     private sealed class TestTarget
     {
         public string RunWithArgument(string message) => message;

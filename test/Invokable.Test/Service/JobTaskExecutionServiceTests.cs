@@ -39,7 +39,8 @@ public class JobTaskExecutionServiceTests
             scopeFactory.Object,
             executionConditionService.Object,
             executionPipelineService.Object,
-            new JobTargetObjectCacheService(serviceProvider.Object));
+            new JobTargetObjectCacheService(serviceProvider.Object),
+            new JobQueueService());
 
         var result = service.Execute(job);
 
@@ -74,7 +75,8 @@ public class JobTaskExecutionServiceTests
             scopeFactory.Object,
             executionConditionService.Object,
             executionPipelineService,
-            new JobTargetObjectCacheService(serviceProvider.Object));
+            new JobTargetObjectCacheService(serviceProvider.Object),
+            new JobQueueService());
 
         var result = (JobTask)service.Execute(job);
 
@@ -110,7 +112,8 @@ public class JobTaskExecutionServiceTests
             scopeFactory.Object,
             executionConditionService.Object,
             executionPipelineService.Object,
-            new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
+            new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
+            new JobQueueService());
 
         var result = (JobTask)await service.ExecuteAsync(job);
         await result.Task;
@@ -364,6 +367,75 @@ public class JobTaskExecutionServiceTests
     }
 
     [Test]
+    public async Task ExecuteAsync_queues_executions_when_concurrency_limit_is_reached()
+    {
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilReleased))!)
+        {
+            MaxConcurrency = 1,
+            MaxQueueDepth = 0
+        };
+
+        var first = await service.ExecuteAsync(job);
+        await target.Started.Task;
+        var second = await service.ExecuteAsync(job);
+
+        Assert.That(first.Status.Status, Is.EqualTo(JobTaskStatusEnum.Running));
+        Assert.That(second.Status.Status, Is.EqualTo(JobTaskStatusEnum.Pending));
+        Assert.That(second.StartDate, Is.Null);
+
+        target.Release.TrySetResult(true);
+        await first.Task;
+        await second.Task;
+
+        Assert.That(first.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(second.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(second.StartDate, Is.Not.Null);
+        Assert.That(second.StartDate, Is.GreaterThanOrEqualTo(first.EndDate!.Value));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_skips_execution_when_concurrency_limit_is_reached_without_queue()
+    {
+        var target = new TestTarget();
+        var pipeline = new Mock<IJobExecutionPipelineService>();
+        pipeline
+            .Setup(item => item.ExecuteAsync(
+                It.IsAny<IJobExecutionContext>(),
+                It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilReleased))!)
+        {
+            MaxConcurrency = 1
+        };
+
+        var first = await service.ExecuteAsync(job);
+        await target.Started.Task;
+        var second = await service.ExecuteAsync(job);
+
+        Assert.That(second.Status.Status, Is.EqualTo(JobTaskStatusEnum.Skipped));
+        Assert.That(second.Status.Message, Does.Contain("concurrency limit"));
+        Assert.That(second.StartDate, Is.Null);
+        Assert.That(second.EndDate, Is.Not.Null);
+        Assert.That(second.Task.IsCompleted, Is.True);
+
+        target.Release.TrySetResult(true);
+        await first.Task;
+
+        Assert.That(first.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+    }
+
+    [Test]
     public async Task ExecuteAsync_publishes_job_lifecycle_events()
     {
         var eventPublisher = new Mock<IInvokableEventPublisher>();
@@ -559,6 +631,7 @@ public class JobTaskExecutionServiceTests
             executionConditionServiceOverride ?? executionConditionService.Object,
             executionPipelineServiceOverride ?? executionPipelineService.Object,
             targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
+            new JobQueueService(),
             applicationLifetime,
             eventPublisher);
     }

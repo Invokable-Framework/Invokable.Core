@@ -23,6 +23,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IJobExecutionConditionService jobExecutionConditionService;
     private readonly IJobExecutionPipelineService executionPipelineService;
     private readonly IJobTargetObjectCacheService targetObjectCacheService;
+    private readonly IJobQueueService jobQueueService;
     private readonly IHostApplicationLifetime? applicationLifetime;
     private readonly IInvokableEventPublisher? eventPublisher;
 
@@ -32,15 +33,17 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <param name="jobExecutionConditionService">Evaluates conditions before the target method runs.</param>
     /// <param name="executionPipelineService">Runs the configured middleware pipeline.</param>
     /// <param name="targetObjectCacheService">Creates and releases target objects according to job lifetime settings.</param>
+    /// <param name="jobQueueService">Admits executions against the concurrency limit and queue settings of a job.</param>
     /// <param name="applicationLifetime">Optional host lifetime used to cancel work during shutdown.</param>
     /// <param name="eventPublisher">Optional publisher for lifecycle events.</param>
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IJobQueueService jobQueueService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
         this.jobExecutionConditionService = jobExecutionConditionService;
         this.executionPipelineService = executionPipelineService;
         this.targetObjectCacheService = targetObjectCacheService;
+        this.jobQueueService = jobQueueService;
         this.applicationLifetime = applicationLifetime;
         this.eventPublisher = eventPublisher;
     }
@@ -56,7 +59,23 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         var jobTask = CreateJobTask(job, arguments);
         var linkedCancellationSource = CreateLinkedCancellationSource(default, jobTask);
         jobTask.CancellationToken = linkedCancellationSource.Token;
-        ExecuteLifecycleAsync(jobTask, linkedCancellationSource).GetAwaiter().GetResult();
+
+        if (job.MaxConcurrency.HasValue)
+        {
+            if (AdmitWithQueue(jobTask, linkedCancellationSource) == JobQueueAdmission.Skipped)
+            {
+                SkipJobTask(jobTask);
+            }
+            else
+            {
+                jobTask.Task.GetAwaiter().GetResult();
+            }
+        }
+        else
+        {
+            ExecuteLifecycleAsync(jobTask, linkedCancellationSource).GetAwaiter().GetResult();
+        }
+
         return jobTask;
     }
 
@@ -72,9 +91,42 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         var jobTask = CreateJobTask(job, arguments);
         var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken, jobTask);
         jobTask.CancellationToken = linkedCancellationSource.Token;
-        _ = Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource));
+
+        if (job.MaxConcurrency.HasValue)
+        {
+            if (AdmitWithQueue(jobTask, linkedCancellationSource) == JobQueueAdmission.Skipped)
+            {
+                SkipJobTask(jobTask);
+            }
+        }
+        else
+        {
+            _ = Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource));
+        }
 
         return Task.FromResult<IJobTask>(jobTask);
+    }
+
+    /// <summary>Admits a job task through the queue service, which starts it immediately, queues it, or skips it.</summary>
+    /// <param name="jobTask">The job task to admit.</param>
+    /// <param name="linkedCancellationSource">The linked cancellation source owned by the execution lifecycle.</param>
+    /// <returns>The admission decision of the queue service.</returns>
+    private JobQueueAdmission AdmitWithQueue(JobTask jobTask, CancellationTokenSource linkedCancellationSource)
+    {
+        return jobQueueService.Admit(
+            jobTask.Job,
+            jobTask,
+            linkedCancellationSource,
+            () => Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource)));
+    }
+
+    /// <summary>Marks a job task as skipped because it can neither start nor be queued, and completes it immediately.</summary>
+    /// <param name="jobTask">The job task to skip.</param>
+    private static void SkipJobTask(JobTask jobTask)
+    {
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, "Job execution was skipped because the concurrency limit of the job is reached.");
+        jobTask.EndDate = DateTime.UtcNow;
+        jobTask.CompletionSource.TrySetResult();
     }
 
     /// <summary>Creates the job task for an execution and records its effective arguments.</summary>
@@ -187,6 +239,11 @@ public class JobTaskExecutionService : IJobTaskExecutionService
                 jobTask.ExecutionDuration,
                 jobTask.TotalDuration);
             jobTask.CompletionSource.TrySetResult();
+
+            if (job.MaxConcurrency.HasValue)
+            {
+                jobQueueService.OnExecutionCompleted(job);
+            }
         }
     }
 

@@ -26,4 +26,10 @@ public sealed record JobDescription(string Id, object? TargetObject, MethodInfo 
 
     /// <summary>Gets the default argument values for target-method parameters that are not supplied per execution.</summary>
     public Dictionary<string, object?> DefaultArguments { get; internal set; } = new Dictionary<string, object?>();
+
+    /// <summary>Gets the maximum number of parallel executions of the job; <see langword="null"/> means unlimited.</summary>
+    public int? MaxConcurrency { get; internal set; }
+
+    /// <summary>Gets the maximum number of waiting executions; <see langword="null"/> means no queue, <c>0</c> means unbounded.</summary>
+    public int? MaxQueueDepth { get; internal set; }
 }

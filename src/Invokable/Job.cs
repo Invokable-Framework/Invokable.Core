@@ -15,6 +15,12 @@ namespace Invokable
         /// <summary>Gets the default argument values for target-method parameters that are not supplied per execution.</summary>
         public IReadOnlyDictionary<string, object?> DefaultArguments { get; internal set; } = new Dictionary<string, object?>();
 
+        /// <summary>Gets the maximum number of parallel executions of the job; <see langword="null"/> means unlimited.</summary>
+        public int? MaxConcurrency { get; internal set; }
+
+        /// <summary>Gets the maximum number of waiting executions; <see langword="null"/> means no queue, <c>0</c> means unbounded.</summary>
+        public int? MaxQueueDepth { get; internal set; }
+
         /// <summary>Gets the features created for this job.</summary>
         public IReadOnlyDictionary<object, object?> Features { get; internal set; } = new Dictionary<object, object?>();
     }

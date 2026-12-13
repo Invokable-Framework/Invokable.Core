@@ -33,6 +33,6 @@ Execution failures are reflected in the returned task's `Failed` status. The ori
 ## Status outcomes
 
 - `Completed`: the target invocation finished successfully;
-- `Skipped`: conditions prevented execution;
+- `Skipped`: conditions or concurrency limits prevented execution;
 - `Cancelled`: cancellation stopped execution;
 - `Failed`: an exception prevented successful completion.

@@ -228,6 +228,31 @@ public class JobTaskServiceTests
         Assert.That(finished.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
     }
 
+    [Test]
+    public async Task Cancel_cancels_a_queued_job_task()
+    {
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilReleased))!)
+        {
+            MaxConcurrency = 1,
+            MaxQueueDepth = 0
+        };
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), CreateExecutionService());
+
+        var first = await service.ExecuteAsync(job);
+        await target.Started.Task;
+        var second = await service.ExecuteAsync(job);
+
+        Assert.That(service.Cancel(second), Is.True);
+
+        target.Release.TrySetResult(true);
+        await first.Task;
+        await second.Task;
+
+        Assert.That(first.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(second.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
+    }
+
     private static JobTaskService CreateService()
     {
         return new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), new Mock<IJobTaskExecutionService>().Object);
@@ -258,12 +283,15 @@ public class JobTaskServiceTests
             scopeFactory.Object,
             executionConditionService.Object,
             executionPipelineService.Object,
-            new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()));
+            new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
+            new JobQueueService());
     }
 
     private sealed class TestTarget
     {
         public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Run()
         {
@@ -273,6 +301,12 @@ public class JobTaskServiceTests
         {
             Started.TrySetResult(true);
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        public async Task RunUntilReleased()
+        {
+            Started.TrySetResult(true);
+            await Release.Task;
         }
     }
 }
