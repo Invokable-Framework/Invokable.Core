@@ -41,4 +41,7 @@ public interface IJobTask
 
     /// <summary>Gets the cancellation token that is linked with this job task execution.</summary>
     CancellationToken CancellationToken { get; }
+
+    /// <summary>Gets the effective argument values of this execution; defaults from the job are merged with the explicit arguments of the signal.</summary>
+    IReadOnlyDictionary<string, object?> Arguments { get; }
 }

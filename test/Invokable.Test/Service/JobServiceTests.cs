@@ -77,7 +77,7 @@ public class JobServiceTests
         var expectedTask = Mock.Of<IJobTask>();
 
         var taskService = new Mock<IJobTaskService>();
-        taskService.Setup(item => item.Execute(job)).Returns(expectedTask);
+        taskService.Setup(item => item.Execute(job, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(expectedTask);
 
         var service = new JobService(
             Mock.Of<ILogger<JobService>>(),
@@ -98,7 +98,7 @@ public class JobServiceTests
 
         var taskService = new Mock<IJobTaskService>();
         taskService
-            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>()))
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
             .ReturnsAsync(expectedTask);
 
         var service = new JobService(

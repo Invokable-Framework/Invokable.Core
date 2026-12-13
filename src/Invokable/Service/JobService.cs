@@ -127,19 +127,21 @@ public sealed class JobService : IJobService
 
     /// <inheritdoc />
     /// <param name="job">The job to execute.</param>
+    /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
     /// <returns>The completed execution task.</returns>
-    public IJobTask Execute(IJob job)
+    public IJobTask Execute(IJob job, IReadOnlyDictionary<string, object?>? arguments = null)
     {
-        return jobTaskService.Execute(job);
+        return jobTaskService.Execute(job, arguments);
     }
 
     /// <inheritdoc />
     /// <param name="job">The job to execute.</param>
     /// <param name="cancellationToken">A token that can cancel execution.</param>
+    /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
     /// <returns>A task producing the final job task.</returns>
-    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object?>? arguments = null)
     {
-        return jobTaskService.ExecuteAsync(job, cancellationToken);
+        return jobTaskService.ExecuteAsync(job, cancellationToken, arguments);
     }
 
     private static MethodInfo? ResolveMethodCall(Expression expression)

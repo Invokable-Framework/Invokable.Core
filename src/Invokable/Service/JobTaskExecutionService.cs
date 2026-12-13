@@ -16,6 +16,8 @@ namespace Invokable.Service;
 /// <remarks>The service links caller cancellation with application shutdown when a host lifetime is available.</remarks>
 public class JobTaskExecutionService : IJobTaskExecutionService
 {
+    private static readonly IReadOnlyDictionary<string, object?> EmptyArguments = new Dictionary<string, object?>();
+
     private readonly ILogger<JobTaskExecutionService> logger;
     private readonly IServiceScopeFactory serviceScopeFactory;
     private readonly IJobExecutionConditionService jobExecutionConditionService;
@@ -45,12 +47,13 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
     /// <inheritdoc />
     /// <param name="job">The job to execute synchronously.</param>
+    /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
     /// <returns>The task containing the final execution state and result.</returns>
-    public IJobTask Execute(IJob job)
+    public IJobTask Execute(IJob job, IReadOnlyDictionary<string, object?>? arguments = null)
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        var jobTask = new JobTask(job, DateTime.UtcNow);
+        var jobTask = CreateJobTask(job, arguments);
         var linkedCancellationSource = CreateLinkedCancellationSource(default, jobTask);
         jobTask.CancellationToken = linkedCancellationSource.Token;
         ExecuteLifecycleAsync(jobTask, linkedCancellationSource).GetAwaiter().GetResult();
@@ -60,17 +63,65 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <inheritdoc />
     /// <param name="job">The job whose conditions, pipeline, and target method are executed.</param>
     /// <param name="cancellationToken">A token that cancels execution before or during asynchronous work.</param>
+    /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
     /// <returns>A task completing with the job task handle while execution continues in the background.</returns>
-    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object?>? arguments = null)
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        var jobTask = new JobTask(job, DateTime.UtcNow);
+        var jobTask = CreateJobTask(job, arguments);
         var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken, jobTask);
         jobTask.CancellationToken = linkedCancellationSource.Token;
         _ = Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource));
 
         return Task.FromResult<IJobTask>(jobTask);
+    }
+
+    /// <summary>Creates the job task for an execution and records its effective arguments.</summary>
+    /// <remarks>Argument names without a matching target-method parameter are rejected before the job task is created.</remarks>
+    private static JobTask CreateJobTask(IJob job, IReadOnlyDictionary<string, object?>? arguments)
+    {
+        return new JobTask(job, DateTime.UtcNow)
+        {
+            Arguments = MergeArguments(job, arguments)
+        };
+    }
+
+    /// <summary>Merges the explicit execution arguments with the default arguments of the job; explicit values win per parameter name.</summary>
+    private static IReadOnlyDictionary<string, object?> MergeArguments(IJob job, IReadOnlyDictionary<string, object?>? arguments)
+    {
+        var parameterNames = job.TargetMethod.GetParameters()
+            .Select(parameter => parameter.Name!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (arguments is not null)
+        {
+            foreach (var argumentName in arguments.Keys)
+            {
+                if (!parameterNames.Contains(argumentName))
+                {
+                    throw new JobArgumentMismatchException(argumentName, job.TargetMethod, "the target method has no parameter with this name.");
+                }
+            }
+        }
+
+        if (job.DefaultArguments.Count == 0)
+        {
+            return arguments ?? EmptyArguments;
+        }
+
+        if (arguments is null || arguments.Count == 0)
+        {
+            return job.DefaultArguments;
+        }
+
+        var merged = new Dictionary<string, object?>(job.DefaultArguments);
+        foreach (var argument in arguments)
+        {
+            merged[argument.Key] = argument.Value;
+        }
+
+        return merged;
     }
 
     /// <summary>Runs the execution lifecycle of a job task through conditions, middleware, and target invocation.</summary>
@@ -255,7 +306,8 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             return Array.Empty<object?>();
         }
 
-        var arguments = new object?[parameters.Length];
+        var resolvedArguments = new object?[parameters.Length];
+        var effectiveArguments = executionContext.JobTask.Arguments;
         var nullabilityContext = new NullabilityInfoContext();
 
         for (var index = 0; index < parameters.Length; index++)
@@ -263,35 +315,55 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             var parameter = parameters[index];
             var parameterType = parameter.ParameterType;
 
+            // Explicit and default arguments win over context, cancellation token, and dependency injection.
+            if (parameter.Name is not null && effectiveArguments.TryGetValue(parameter.Name, out var argumentValue))
+            {
+                if (argumentValue is not null && !parameterType.IsInstanceOfType(argumentValue))
+                {
+                    throw new JobArgumentMismatchException(parameter.Name!, job.TargetMethod, $"the value of type '{argumentValue.GetType()}' is not assignable to the parameter type '{parameterType}'.");
+                }
+
+                if (argumentValue is null && !IsNullableParameter(parameter, parameterType, nullabilityContext))
+                {
+                    throw new JobArgumentMismatchException(parameter.Name!, job.TargetMethod, "the value is null and the parameter is not nullable.");
+                }
+
+                resolvedArguments[index] = argumentValue;
+                continue;
+            }
+
             if (parameterType.IsInstanceOfType(executionContext))
             {
-                arguments[index] = executionContext;
+                resolvedArguments[index] = executionContext;
                 continue;
             }
 
             if (parameterType == typeof(CancellationToken))
             {
-                arguments[index] = cancellationToken;
+                resolvedArguments[index] = cancellationToken;
                 continue;
             }
 
-            arguments[index] = executionContext.ServiceProvider.GetService(parameterType);
-            if (arguments[index] is not null)
+            resolvedArguments[index] = executionContext.ServiceProvider.GetService(parameterType);
+            if (resolvedArguments[index] is not null)
             {
                 continue;
             }
 
-            var isNullable = parameterType.IsValueType
-                ? Nullable.GetUnderlyingType(parameterType) is not null
-                : nullabilityContext.Create(parameter).ReadState == NullabilityState.Nullable;
-
-            if (!isNullable)
+            if (!IsNullableParameter(parameter, parameterType, nullabilityContext))
             {
                 throw new JobParameterResolutionException(parameter.Name ?? $"Parameter{index}", parameterType, job.TargetMethod);
             }
         }
 
-        return arguments;
+        return resolvedArguments;
+    }
+
+    private static bool IsNullableParameter(ParameterInfo parameter, Type parameterType, NullabilityInfoContext nullabilityContext)
+    {
+        return parameterType.IsValueType
+            ? Nullable.GetUnderlyingType(parameterType) is not null
+            : nullabilityContext.Create(parameter).ReadState == NullabilityState.Nullable;
     }
 
     private static bool IsValueTaskOfT(Type type) =>

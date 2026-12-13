@@ -30,5 +30,6 @@ public class JobTaskTests
 
         Assert.That(task.Task.IsCompleted, Is.False);
         Assert.That(task.CancellationToken, Is.EqualTo(CancellationToken.None));
+        Assert.That(task.Arguments, Is.Empty);
     }
 }

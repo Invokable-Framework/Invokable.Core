@@ -1,5 +1,6 @@
 using Invokable.Conditions;
 using Invokable.Configuration;
+using Invokable.Exceptions;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -393,6 +394,81 @@ public class JobTaskExecutionServiceTests
     }
 
     [Test]
+    public async Task ExecuteAsync_resolves_arguments_by_parameter_name()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job, arguments: new Dictionary<string, object?> { ["message"] = "hello" });
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(jobTask.Result, Is.EqualTo("hello"));
+        Assert.That(jobTask.Arguments["message"], Is.EqualTo("hello"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_uses_default_arguments_from_the_job()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithTwoParameters))!)
+        {
+            DefaultArguments = new Dictionary<string, object?> { ["greeting"] = "hi", ["count"] = 7 }
+        };
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job);
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(jobTask.Result, Is.EqualTo("hi-7"));
+        Assert.That(jobTask.Arguments["greeting"], Is.EqualTo("hi"));
+        Assert.That(jobTask.Arguments["count"], Is.EqualTo(7));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_overrides_default_arguments_with_explicit_arguments()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithTwoParameters))!)
+        {
+            DefaultArguments = new Dictionary<string, object?> { ["greeting"] = "hi", ["count"] = 7 }
+        };
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job, arguments: new Dictionary<string, object?> { ["count"] = 42 });
+        await jobTask.Task;
+
+        Assert.That(jobTask.Result, Is.EqualTo("hi-42"));
+        Assert.That(jobTask.Arguments["greeting"], Is.EqualTo("hi"));
+        Assert.That(jobTask.Arguments["count"], Is.EqualTo(42));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_rejects_unknown_argument_names_before_creating_the_job_task()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<JobArgumentMismatchException>(() => service.ExecuteAsync(
+            job,
+            arguments: new Dictionary<string, object?> { ["message"] = "hello" }));
+
+        Assert.That(exception.ArgumentName, Is.EqualTo("message"));
+    }
+
+    [Test]
+    public async Task ExecuteAsync_marks_job_failed_when_argument_type_does_not_match()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
+        var service = CreateService();
+
+        var jobTask = await service.ExecuteAsync(job, arguments: new Dictionary<string, object?> { ["message"] = 42 });
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
+        Assert.That(jobTask.Status.Message, Does.Contain("not assignable"));
+    }
+
+    [Test]
     public void Execute_completes_value_task_without_result()
     {
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.RunValueTask))!);
@@ -559,6 +635,10 @@ public class JobTaskExecutionServiceTests
             Dependency = dependency;
             return optionalValue is null ? "dependency-result" : optionalValue;
         }
+
+        public string RunWithArgument(string message) => message;
+
+        public string RunWithTwoParameters(string greeting, int count) => $"{greeting}-{count}";
 
         public void RequiresMissingDependency(IMissingDependency dependency)
         {

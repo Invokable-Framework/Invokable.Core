@@ -58,6 +58,9 @@ namespace Invokable
         /// <inheritdoc />
         public CancellationToken CancellationToken { get; internal set; }
 
+        /// <inheritdoc />
+        public IReadOnlyDictionary<string, object?> Arguments { get; internal set; } = new Dictionary<string, object?>();
+
         /// <summary>Gets the source that cancels this job task execution.</summary>
         internal CancellationTokenSource CancellationSource => cancellationSource;
 

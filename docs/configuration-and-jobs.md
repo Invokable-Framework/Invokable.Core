@@ -49,11 +49,38 @@ The execution service invokes asynchronous methods directly and awaits them. It 
 
 Target-method parameters are resolved in this order:
 
-1. `IJobExecutionContext` and compatible context types;
-2. `CancellationToken`;
-3. the current scoped service provider.
+1. explicit execution arguments and job default arguments, matched by parameter name;
+2. `IJobExecutionContext` and compatible context types;
+3. `CancellationToken`;
+4. the current scoped service provider.
 
-A nullable parameter may remain `null` when no service is registered. An unresolved non-nullable parameter causes the job to fail before the target method is invoked, with a `JobParameterResolutionException`.
+Default arguments are configured fluently on the job description and are validated against the target method at registration time:
+
+```csharp
+services.AddInvokable(builder =>
+{
+	builder.ConfigureJobs(jobs =>
+	{
+		jobs.Add<OrderProcessor>(processor => processor.ProcessAsync, description =>
+		{
+			description.Id("order-processor")
+				.Parameter("priority", Priority.Normal)
+				.Parameter("retryCount", 3);
+		});
+	});
+});
+```
+
+Each execution can override individual parameters; the remaining parameters keep their default values:
+
+```csharp
+var jobTask = await jobService.ExecuteAsync(job, arguments: new Dictionary<string, object?>
+{
+	["priority"] = Priority.High
+});
+```
+
+The effective argument values of an execution (defaults merged with the explicit arguments) are recorded on `IJobTask.Arguments`. An argument name without a matching parameter is rejected with a `JobArgumentMismatchException`; a value that is not assignable to the parameter type fails the execution. A nullable parameter may remain `null` when no argument, default, or service is supplied. An unresolved non-nullable parameter causes the job to fail before the target method is invoked, with a `JobParameterResolutionException`.
 
 ```csharp
 public Task<string> RunAsync(

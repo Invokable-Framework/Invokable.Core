@@ -30,10 +30,11 @@ namespace Invokable.Service
 
         /// <inheritdoc />
         /// <param name="job">The job to execute synchronously.</param>
+        /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
         /// <returns>The final job task.</returns>
-        public IJobTask Execute(IJob job)
+        public IJobTask Execute(IJob job, IReadOnlyDictionary<string, object?>? arguments = null)
         {
-            var jobTask = jobTaskExecutionService.Execute(job);
+            var jobTask = jobTaskExecutionService.Execute(job, arguments);
             StoreJobTask(job, jobTask);
             return jobTask;
         }
@@ -41,10 +42,11 @@ namespace Invokable.Service
         /// <inheritdoc />
         /// <param name="job">The job to execute.</param>
         /// <param name="cancellationToken">A token that can cancel execution.</param>
+        /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
         /// <returns>A task completing with the job task handle while execution continues in the background.</returns>
-        public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default)
+        public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object?>? arguments = null)
         {
-            var jobTask = await jobTaskExecutionService.ExecuteAsync(job, cancellationToken);
+            var jobTask = await jobTaskExecutionService.ExecuteAsync(job, cancellationToken, arguments);
             StoreJobTask(job, jobTask);
             return jobTask;
         }

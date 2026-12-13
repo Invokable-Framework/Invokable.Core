@@ -23,5 +23,8 @@ namespace Invokable
 
         /// <summary>Gets the display name used in status messages and logs.</summary>
         string Name { get; }
+
+        /// <summary>Gets the default argument values for target-method parameters that are not supplied per execution.</summary>
+        IReadOnlyDictionary<string, object?> DefaultArguments { get; }
     }
 }

@@ -23,4 +23,7 @@ public sealed record JobDescription(string Id, object? TargetObject, MethodInfo 
 
     /// <summary>Gets the feature descriptions attached to this job.</summary>
     public Dictionary<object, object?> Features { get; set; } = new Dictionary<object, object?>();
+
+    /// <summary>Gets the default argument values for target-method parameters that are not supplied per execution.</summary>
+    public Dictionary<string, object?> DefaultArguments { get; internal set; } = new Dictionary<string, object?>();
 }

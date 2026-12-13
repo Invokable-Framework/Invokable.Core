@@ -20,7 +20,7 @@ public class JobTaskServiceTests
         var expectedTask = Mock.Of<IJobTask>();
 
         var executionService = new Mock<IJobTaskExecutionService>();
-        executionService.Setup(item => item.Execute(job)).Returns(expectedTask);
+        executionService.Setup(item => item.Execute(job, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(expectedTask);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
 
@@ -37,7 +37,7 @@ public class JobTaskServiceTests
         var expectedTask = Mock.Of<IJobTask>();
 
         var executionService = new Mock<IJobTaskExecutionService>();
-        executionService.Setup(item => item.Execute(job)).Returns(expectedTask);
+        executionService.Setup(item => item.Execute(job, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(expectedTask);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
 
@@ -56,7 +56,7 @@ public class JobTaskServiceTests
 
         var executionService = new Mock<IJobTaskExecutionService>();
         executionService
-            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>()))
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
             .ReturnsAsync(expectedTask);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
@@ -77,8 +77,8 @@ public class JobTaskServiceTests
         var task2 = Mock.Of<IJobTask>();
 
         var executionService = new Mock<IJobTaskExecutionService>();
-        executionService.Setup(item => item.Execute(job1)).Returns(task1);
-        executionService.Setup(item => item.Execute(job2)).Returns(task2);
+        executionService.Setup(item => item.Execute(job1, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(task1);
+        executionService.Setup(item => item.Execute(job2, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(task2);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
         service.Execute(job1);
@@ -113,7 +113,7 @@ public class JobTaskServiceTests
         expectedTask.Setup(item => item.JobTaskId).Returns(jobTaskId);
 
         var executionService = new Mock<IJobTaskExecutionService>();
-        executionService.Setup(item => item.Execute(job)).Returns(expectedTask.Object);
+        executionService.Setup(item => item.Execute(job, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(expectedTask.Object);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
         service.Execute(job);
@@ -142,7 +142,7 @@ public class JobTaskServiceTests
         expectedTask.Setup(item => item.JobTaskId).Returns(jobTaskId);
 
         var executionService = new Mock<IJobTaskExecutionService>();
-        executionService.Setup(item => item.Execute(job)).Returns(expectedTask.Object);
+        executionService.Setup(item => item.Execute(job, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(expectedTask.Object);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
         service.Execute(job);
@@ -171,8 +171,8 @@ public class JobTaskServiceTests
         expectedTask.Setup(item => item.JobTaskId).Returns(jobTaskId);
 
         var executionService = new Mock<IJobTaskExecutionService>();
-        executionService.Setup(item => item.Execute(job1)).Returns(task1);
-        executionService.Setup(item => item.Execute(job2)).Returns(expectedTask.Object);
+        executionService.Setup(item => item.Execute(job1, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(task1);
+        executionService.Setup(item => item.Execute(job2, It.IsAny<IReadOnlyDictionary<string, object?>>())).Returns(expectedTask.Object);
 
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
         service.Execute(job1);

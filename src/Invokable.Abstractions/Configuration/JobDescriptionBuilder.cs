@@ -42,4 +42,24 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         jobDescription.TargetObjectLifetime = TargetObjectLifetime.Scoped;
         return this;
     }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="Invokable.Exceptions.JobArgumentMismatchException">Thrown when the target method has no parameter with the supplied name.</exception>
+    public IJobDescriptionBuilder Parameter(string name, object? value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        var parameters = jobDescription.TargetMethod.GetParameters();
+        if (!parameters.Any(parameter => parameter.Name == name))
+        {
+            throw new Invokable.Exceptions.JobArgumentMismatchException(
+                name,
+                jobDescription.TargetMethod,
+                "the target method has no parameter with this name.");
+        }
+
+        jobDescription.DefaultArguments[name] = value;
+        return this;
+    }
 }

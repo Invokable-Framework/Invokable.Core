@@ -25,7 +25,8 @@ Invokable.Core defines a small exception hierarchy:
 - `JobParameterResolutionException` identifies an unresolved required method parameter;
 - `TargetObjectCreationException` identifies target-object construction failures;
 - `JobNotFoundException` identifies a job lookup for an identifier that is not registered;
-- `JobTaskNotFoundException` identifies a job-task lookup for an identifier that is not recorded.
+- `JobTaskNotFoundException` identifies a job-task lookup for an identifier that is not recorded;
+- `JobArgumentMismatchException` identifies an argument that does not match a parameter of the target method.
 
 Execution failures are reflected in the returned task's `Failed` status. The original exception is retained where the exception contract supports it, and the original failure is also written to the logger.
 
