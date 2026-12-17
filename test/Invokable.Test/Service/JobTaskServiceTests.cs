@@ -384,6 +384,100 @@ public class JobTaskServiceTests
         journalService.Verify(item => item.Discard(It.IsAny<Guid>()), Times.Never);
     }
 
+    [Test]
+    public async Task ExecuteAsync_removes_finished_tasks_older_than_the_configured_retention_span()
+    {
+        var job = Mock.Of<IJob>();
+        var journalService = new Mock<IJobTaskJournalService>();
+        var options = new JobTaskCacheOptions { RemoveTasksAfter = TimeSpan.FromHours(1) };
+
+        var oldest = CreateFinishedTask(job, DateTime.UtcNow.AddHours(-3), Guid.NewGuid());
+        var aged = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-90), Guid.NewGuid());
+        var fresh = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-30), Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { oldest.Object, aged.Object, fresh.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, journalService.Object, options);
+
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+
+        var tasks = service.ReadTasks(job);
+        Assert.That(tasks.Select(item => item.JobTaskId), Is.EqualTo(new[] { fresh.Object.JobTaskId }));
+        journalService.Verify(item => item.Discard(oldest.Object.JobTaskId), Times.Once);
+        journalService.Verify(item => item.Discard(aged.Object.JobTaskId), Times.Once);
+    }
+
+    [Test]
+    public async Task RemoveTasksOlderThan_removes_finished_tasks_and_returns_the_removed_count()
+    {
+        var job = Mock.Of<IJob>();
+        var journalService = new Mock<IJobTaskJournalService>();
+
+        var oldest = CreateFinishedTask(job, DateTime.UtcNow.AddHours(-3), Guid.NewGuid());
+        var aged = CreateFinishedTask(job, DateTime.UtcNow.AddHours(-2), Guid.NewGuid());
+        var fresh = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-30), Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { oldest.Object, aged.Object, fresh.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, journalService.Object);
+
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+
+        var removed = service.RemoveTasksOlderThan(TimeSpan.FromHours(1));
+
+        Assert.That(removed, Is.EqualTo(2));
+        var tasks = service.ReadTasks(job);
+        Assert.That(tasks.Select(item => item.JobTaskId), Is.EqualTo(new[] { fresh.Object.JobTaskId }));
+        journalService.Verify(item => item.Discard(oldest.Object.JobTaskId), Times.Once);
+        journalService.Verify(item => item.Discard(aged.Object.JobTaskId), Times.Once);
+    }
+
+    [Test]
+    public async Task RemoveTasksOlderThan_never_removes_running_tasks()
+    {
+        var job = Mock.Of<IJob>();
+        var running = new Mock<IJobTask>();
+        running.SetupGet(item => item.Status).Returns(new JobTaskStatus(JobTaskStatusEnum.Running, string.Empty));
+        running.SetupGet(item => item.SignalDate).Returns(DateTime.UtcNow.AddHours(-5));
+        running.SetupGet(item => item.JobTaskId).Returns(Guid.NewGuid());
+
+        var finished = CreateFinishedTask(job, DateTime.UtcNow.AddHours(-4), Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { running.Object, finished.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object);
+
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+
+        var removed = service.RemoveTasksOlderThan(TimeSpan.FromMinutes(1));
+
+        Assert.That(removed, Is.EqualTo(1));
+        var tasks = service.ReadTasks(job);
+        Assert.That(tasks.Single().JobTaskId, Is.EqualTo(running.Object.JobTaskId));
+    }
+
+    [Test]
+    public void RemoveTasksOlderThan_throws_for_a_negative_age()
+    {
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), new Mock<IJobTaskExecutionService>().Object);
+
+        Assert.That(() => service.RemoveTasksOlderThan(TimeSpan.FromMinutes(-1)), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
     private static Mock<IJobTask> CreateFinishedTask(IJob job, DateTime signalDate, Guid jobTaskId)
     {
         var task = new Mock<IJobTask>();

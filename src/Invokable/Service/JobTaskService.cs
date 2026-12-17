@@ -168,12 +168,45 @@ namespace Invokable.Service
                 }
 
                 tasks.Add(jobTask);
+                EvictExpiredLocked();
                 EvictBeyondCacheLimitLocked();
             }
         }
 
+        /// <inheritdoc />
+        /// <param name="maxAge">The maximum age of a job task, measured from its signal date.</param>
+        /// <returns>The number of job tasks that were removed.</returns>
+        /// <remarks>Running and waiting executions are never removed. The journal buffers of removed tasks are discarded with them.</remarks>
+        public int RemoveTasksOlderThan(TimeSpan maxAge)
+        {
+            if (maxAge < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxAge));
+            }
+
+            var cutoff = DateTime.UtcNow - maxAge;
+
+            lock (syncRoot)
+            {
+                return EvictLocked(cutoff, null);
+            }
+        }
+
+        /// <summary>Removes finished job tasks that are older than the configured retention span; running and waiting executions are never removed.</summary>
+        /// <remarks>Must be called while holding <see cref="syncRoot"/>. The removal runs whenever new executions are recorded; to remove aged tasks without new executions, call <see cref="RemoveTasksOlderThan"/> periodically from the host application.</remarks>
+        private void EvictExpiredLocked()
+        {
+            var retention = jobTaskCacheOptions.RemoveTasksAfter;
+            if (!retention.HasValue)
+            {
+                return;
+            }
+
+            EvictLocked(DateTime.UtcNow - retention.Value, null);
+        }
+
         /// <summary>Evicts the oldest finished job tasks while the cache exceeds its configured limit; running and waiting executions are never evicted.</summary>
-        /// <remarks>Must be called while holding <see cref="syncRoot"/>. The journal buffer of an evicted task is discarded with it.</remarks>
+        /// <remarks>Must be called while holding <see cref="syncRoot"/>.</remarks>
         private void EvictBeyondCacheLimitLocked()
         {
             var max = jobTaskCacheOptions.MaxJobTaskCache;
@@ -194,23 +227,36 @@ namespace Invokable.Service
                 return;
             }
 
+            EvictLocked(DateTime.MaxValue, remaining);
+        }
+
+        /// <summary>Removes finished job tasks with a signal date before the cutoff, oldest first, at most <paramref name="maxCount"/> of them; running and waiting executions are never removed.</summary>
+        /// <param name="cutoff">The signal date before which finished job tasks are removed.</param>
+        /// <param name="maxCount">The maximum number of tasks to remove, or <see langword="null"/> for no limit.</param>
+        /// <returns>The number of job tasks that were removed.</returns>
+        /// <remarks>Must be called while holding <see cref="syncRoot"/>. The journal buffer of a removed task is discarded with it.</remarks>
+        private int EvictLocked(DateTime cutoff, int? maxCount)
+        {
             var evictable = jobTasks
                 .SelectMany(entry => entry.Value.Select(task => (Job: entry.Key, Task: task)))
-                .Where(entry => IsEvictable(entry.Task.Status.Status))
+                .Where(entry => IsEvictable(entry.Task.Status.Status) && entry.Task.SignalDate < cutoff)
                 .OrderBy(entry => entry.Task.SignalDate)
                 .ToArray();
 
+            var removed = 0;
             foreach (var entry in evictable)
             {
-                if (remaining <= 0)
+                if (maxCount.HasValue && removed >= maxCount.Value)
                 {
                     break;
                 }
 
                 jobTasks[entry.Job].Remove(entry.Task);
-                remaining--;
+                removed++;
                 journalService?.Discard(entry.Task.JobTaskId);
             }
+
+            return removed;
         }
 
         /// <summary>Gets a value indicating whether a job task with the supplied status may be evicted from the cache.</summary>

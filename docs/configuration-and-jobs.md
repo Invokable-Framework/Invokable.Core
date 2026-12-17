@@ -199,8 +199,21 @@ Every execution is recorded as a job task and kept in memory. For long-running a
 ```csharp
 services.AddInvokable(configure =>
 {
-	configure.ConfigureJobTaskCache(options => options.MaxJobTaskCache = 500);
+	configure.ConfigureJobTaskCache(options =>
+	{
+		options.MaxJobTaskCache = 500;                      // cap the number of cached job tasks
+		options.RemoveTasksAfter = TimeSpan.FromHours(24);  // remove finished tasks older than one day
+	});
 });
 ```
 
-`MaxJobTaskCache` bounds the total number of job tasks held in memory across all jobs; without a limit the cache is unlimited (the default). When the cache exceeds the limit, the oldest **finished** job tasks are evicted — running and waiting executions are never evicted. The journal buffer of an evicted task is discarded with it, and a task that is no longer cached is no longer resolvable through `IJobTaskService` or the REST API. Durable storage for evicted tasks is a separate concern and not part of Invokable.Core.
+`MaxJobTaskCache` bounds the total number of job tasks held in memory across all jobs; without a limit the cache is unlimited (the default). When the cache exceeds the limit, the oldest **finished** job tasks are evicted — running and waiting executions are never evicted.
+
+`RemoveTasksAfter` bounds the age of cached job tasks: finished tasks whose signal date is older than the span are removed whenever new executions are recorded. To remove aged tasks without new executions — for example in an idle application — call the removal explicitly on your own schedule:
+
+```csharp
+// anywhere in the host application, for example from a periodic background service:
+var removed = jobTaskService.RemoveTasksOlderThan(TimeSpan.FromHours(24));
+```
+
+The journal buffer of a removed task is discarded with it, and a task that is no longer cached is no longer resolvable through `IJobTaskService` or the REST API. Running and waiting executions are never removed by either mechanism. Durable storage for removed tasks is a separate concern and not part of Invokable.Core.

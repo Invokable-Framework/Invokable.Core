@@ -51,5 +51,11 @@ namespace Invokable.Service
         /// <summary>Reads all recorded job tasks.</summary>
         /// <returns>A snapshot of all recorded job tasks.</returns>
         IReadOnlyCollection<IJobTask> ReadAllTasks();
+
+        /// <summary>Removes all finished job tasks whose signal date is older than the supplied age from the cache.</summary>
+        /// <param name="maxAge">The maximum age of a job task, measured from its signal date.</param>
+        /// <returns>The number of job tasks that were removed.</returns>
+        /// <remarks>Running and waiting executions are never removed. The journal buffers of removed tasks are discarded with them.</remarks>
+        int RemoveTasksOlderThan(TimeSpan maxAge);
     }
 }
