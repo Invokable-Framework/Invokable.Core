@@ -28,6 +28,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IJobQueueService jobQueueService;
     private readonly IHostApplicationLifetime? applicationLifetime;
     private readonly IInvokableEventPublisher? eventPublisher;
+    private readonly IJobTaskJournalService journalService;
 
     /// <summary>Creates a job-task execution service.</summary>
     /// <param name="logger">The logger receiving lifecycle and failure information.</param>
@@ -36,9 +37,10 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <param name="executionPipelineService">Runs the configured middleware pipeline.</param>
     /// <param name="targetObjectCacheService">Creates and releases target objects according to job lifetime settings.</param>
     /// <param name="jobQueueService">Admits executions against the concurrency limit and queue settings of a job.</param>
+    /// <param name="journalService">The journal service owning the journal of every execution.</param>
     /// <param name="applicationLifetime">Optional host lifetime used to cancel work during shutdown.</param>
     /// <param name="eventPublisher">Optional publisher for lifecycle events.</param>
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IJobQueueService jobQueueService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IJobQueueService jobQueueService, IJobTaskJournalService journalService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
@@ -46,6 +48,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         this.executionPipelineService = executionPipelineService;
         this.targetObjectCacheService = targetObjectCacheService;
         this.jobQueueService = jobQueueService;
+        this.journalService = journalService;
         this.applicationLifetime = applicationLifetime;
         this.eventPublisher = eventPublisher;
     }
@@ -124,11 +127,12 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
     /// <summary>Marks a job task as skipped because it can neither start nor be queued, and completes it immediately.</summary>
     /// <param name="jobTask">The job task to skip.</param>
-    private static void SkipJobTask(JobTask jobTask)
+    private void SkipJobTask(JobTask jobTask)
     {
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, "Job execution was skipped because the concurrency limit of the job is reached.");
         jobTask.EndDate = DateTime.UtcNow;
         jobTask.CompletionSource.TrySetResult();
+        PublishEventFireAndForget(new JobExecutionEvent(JobExecutionEventType.Skipped, jobTask, message: jobTask.Status.Message));
     }
 
     /// <summary>Creates the job task for an execution and records its effective arguments.</summary>
@@ -284,12 +288,12 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
     }
 
-    /// <summary>Creates the job task logger; every entry is recorded in the journal and forwarded according to the logger kind of the job.</summary>
+    /// <summary>Creates the job task logger; every entry is recorded through the journal service and forwarded according to the logger kind of the job.</summary>
     /// <param name="job">The job whose logger kind and custom logger are applied.</param>
     /// <param name="jobTask">The job task whose journal receives every entry.</param>
     /// <param name="scopedServiceProvider">The scoped provider used to resolve the logging of the host application.</param>
     /// <returns>The logger of the execution.</returns>
-    private static JobTaskLogger CreateJobLogger(IJob job, JobTask jobTask, IServiceProvider scopedServiceProvider)
+    private JobTaskLogger CreateJobLogger(IJob job, JobTask jobTask, IServiceProvider scopedServiceProvider)
     {
         ILogger target = job.LoggerKind switch
         {
@@ -298,7 +302,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             _ => NullLogger.Instance
         };
 
-        return new JobTaskLogger(jobTask, target);
+        return new JobTaskLogger(jobTask, journalService, target);
     }
 
     /// <summary>Sets a terminal status of a job task unless it is already terminal; guards against races with the timeout timer.</summary>
@@ -348,6 +352,30 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
     }
 
+    /// <summary>Publishes an event raised outside the execution lifecycle, for example at admission time, without waiting for its handlers.</summary>
+    /// <param name="executionEvent">The event to publish.</param>
+    private void PublishEventFireAndForget(JobExecutionEvent executionEvent)
+    {
+        if (eventPublisher is null)
+        {
+            return;
+        }
+
+        _ = PublishEventSafelyAsync(executionEvent);
+    }
+
+    private async Task PublishEventSafelyAsync(JobExecutionEvent executionEvent)
+    {
+        try
+        {
+            await eventPublisher!.PublishAsync(executionEvent, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Publishing the job execution event {EventType} failed.", executionEvent.Type);
+        }
+    }
+
     private CancellationTokenSource CreateLinkedCancellationSource(CancellationToken cancellationToken, JobTask jobTask)
     {
         if (applicationLifetime is null)
@@ -369,6 +397,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         {
             TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Skipped, executionConditionResult.Message));
             logger.LogWarning("Job {JobName} skipped due to execution conditions: {Reason}", jobTask.Job.Name, executionConditionResult.Message);
+            await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Skipped, jobExecutionContext, message: executionConditionResult.Message), cancellationToken);
             return false;
         }
 

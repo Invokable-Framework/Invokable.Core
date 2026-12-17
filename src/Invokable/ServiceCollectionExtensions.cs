@@ -46,6 +46,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IJobTaskService, JobTaskService>();
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
+        services.AddSingleton<IJobTaskJournalService, JobTaskJournalService>();
         services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();
         services.AddSingleton<IInvokableEventPublisher, InvokableEventPublisher>();
         services.AddSingleton<IInvokableEventCatalog>(serviceProvider =>

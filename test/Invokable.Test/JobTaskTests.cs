@@ -24,16 +24,6 @@ public class JobTaskTests
     }
 
     [Test]
-    public void Journal_is_empty_by_default()
-    {
-        var job = new Job("job-1", null, typeof(JobTaskTests).GetMethod(nameof(Journal_is_empty_by_default))!);
-
-        var task = new JobTask(job);
-
-        Assert.That(task.Journal, Is.Empty);
-    }
-
-    [Test]
     public void Task_and_cancellation_token_are_available_before_execution()
     {
         var job = new Job("job-1", null, typeof(JobTaskTests).GetMethod(nameof(Task_and_cancellation_token_are_available_before_execution))!);
@@ -43,21 +33,6 @@ public class JobTaskTests
         Assert.That(task.Task.IsCompleted, Is.False);
         Assert.That(task.CancellationToken, Is.EqualTo(CancellationToken.None));
         Assert.That(task.Arguments, Is.Empty);
-    }
-
-    [Test]
-    public void AddJournalEntry_records_entries()
-    {
-        var job = new Job("job-1", null, typeof(JobTaskTests).GetMethod(nameof(AddJournalEntry_records_entries))!);
-        var task = new JobTask(job);
-        var timestamp = DateTime.UtcNow;
-
-        task.AddJournalEntry(timestamp, LogLevel.Information, "hello");
-
-        Assert.That(task.Journal, Has.Count.EqualTo(1));
-        Assert.That(task.Journal[0].Timestamp, Is.EqualTo(timestamp));
-        Assert.That(task.Journal[0].Level, Is.EqualTo(LogLevel.Information));
-        Assert.That(task.Journal[0].Message, Is.EqualTo("hello"));
     }
 
     [Test]

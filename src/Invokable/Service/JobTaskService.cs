@@ -1,5 +1,6 @@
 ﻿using Invokable.Exceptions;
 using Invokable.Factory;
+using Invokable.Observability;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -16,16 +17,19 @@ namespace Invokable.Service
     {
         private readonly ILogger<JobTaskService> logger;
         private readonly IJobTaskExecutionService jobTaskExecutionService;
+        private readonly IInvokableEventPublisher? eventPublisher;
         private readonly object syncRoot = new object();
         private readonly IDictionary<IJob, List<IJobTask>> jobTasks = new Dictionary<IJob, List<IJobTask>>();
 
         /// <summary>Creates a job task service.</summary>
         /// <param name="logger">The logger used by the service.</param>
         /// <param name="jobTaskExecutionService">The service that performs the actual execution.</param>
-        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService)
+        /// <param name="eventPublisher">Optional publisher for the queued event raised when a recorded task waits for its start.</param>
+        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService, IInvokableEventPublisher? eventPublisher = null)
         {
             this.logger = logger;
             this.jobTaskExecutionService = jobTaskExecutionService;
+            this.eventPublisher = eventPublisher;
         }
 
         /// <inheritdoc />
@@ -36,6 +40,7 @@ namespace Invokable.Service
         {
             var jobTask = jobTaskExecutionService.Execute(job, arguments);
             StoreJobTask(job, jobTask);
+            PublishQueuedEvent(jobTask);
             return jobTask;
         }
 
@@ -48,6 +53,7 @@ namespace Invokable.Service
         {
             var jobTask = await jobTaskExecutionService.ExecuteAsync(job, cancellationToken, arguments);
             StoreJobTask(job, jobTask);
+            PublishQueuedEvent(jobTask);
             return jobTask;
         }
 
@@ -155,6 +161,30 @@ namespace Invokable.Service
                 }
 
                 tasks.Add(jobTask);
+            }
+        }
+
+        /// <summary>Publishes the queued event for a recorded job task that is waiting for its start; tasks that already ran synchronously or were skipped emit nothing.</summary>
+        /// <param name="jobTask">The recorded job task.</param>
+        private void PublishQueuedEvent(IJobTask jobTask)
+        {
+            if (eventPublisher is null || jobTask.Status.Status != JobTaskStatusEnum.Pending)
+            {
+                return;
+            }
+
+            _ = PublishQueuedEventAsync(jobTask);
+        }
+
+        private async Task PublishQueuedEventAsync(IJobTask jobTask)
+        {
+            try
+            {
+                await eventPublisher!.PublishAsync(new JobExecutionEvent(JobExecutionEventType.Queued, jobTask), CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Publishing the queued event of job task {JobTaskId} failed.", jobTask.JobTaskId);
             }
         }
 

@@ -34,16 +34,16 @@ public async Task GenerateAsync(ILogger logger, CancellationToken cancellationTo
 }
 ```
 
-Forwarded entries carry the correlation scope (`JobTaskId`, `JobName`). The journal of a task is readable at any time — including while the task is still running:
+Forwarded entries carry the correlation scope (`JobTaskId`, `JobName`). The journal service owns the journal of every task — it is the single place that records, publishes, and reads entries. The cached entries are readable at any time, including while the task is still running:
 
 ```csharp
-foreach (var entry in jobTask.Journal)
+var journalService = serviceProvider.GetRequiredService<IJobTaskJournalService>();
+
+foreach (var entry in journalService.ReadEntries(jobTaskId))
 {
 	Console.WriteLine($"{entry.Timestamp:O} [{entry.Level}] {entry.Message}");
 }
-```
-
-The library measures condition and pipeline durations with `Stopwatch`. At `Debug` level it records:
+```The library measures condition and pipeline durations with `Stopwatch`. At `Debug` level it records:
 
 - total condition-processing time;
 - each condition-group duration;

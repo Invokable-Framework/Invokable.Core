@@ -5,7 +5,10 @@ using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using System;
+using System.Linq;
 
 namespace Invokable.Service;
 
@@ -40,7 +43,8 @@ public class JobTaskExecutionServiceTests
             executionConditionService.Object,
             executionPipelineService.Object,
             new JobTargetObjectCacheService(serviceProvider.Object),
-            new JobQueueService());
+            new JobQueueService(),
+            CreateJournalService());
 
         var result = service.Execute(job);
 
@@ -70,19 +74,26 @@ public class JobTaskExecutionServiceTests
         scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
         var executionPipelineService = Mock.Of<IJobExecutionPipelineService>();
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
         var service = new JobTaskExecutionService(
             Mock.Of<ILogger<JobTaskExecutionService>>(),
             scopeFactory.Object,
             executionConditionService.Object,
             executionPipelineService,
             new JobTargetObjectCacheService(serviceProvider.Object),
-            new JobQueueService());
+            new JobQueueService(),
+            CreateJournalService(eventPublisher.Object),
+            null,
+            eventPublisher.Object);
 
         var result = (JobTask)service.Execute(job);
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Skipped));
         Assert.That(result.Status.Message, Is.EqualTo("blocked"));
         executionConditionService.Verify(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()), Times.Once);
+        eventPublisher.Verify(item => item.PublishAsync(
+            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Skipped && executionEvent.Message == "blocked" && executionEvent.Context != null),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -113,7 +124,8 @@ public class JobTaskExecutionServiceTests
             executionConditionService.Object,
             executionPipelineService.Object,
             new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
-            new JobQueueService());
+            new JobQueueService(),
+            CreateJournalService());
 
         var result = (JobTask)await service.ExecuteAsync(job);
         await result.Task;
@@ -413,7 +425,8 @@ public class JobTaskExecutionServiceTests
                 It.IsAny<Invokable.Pipeline.AsyncExecutionDelegate>(),
                 It.IsAny<CancellationToken>()))
             .Returns<IJobExecutionContext, Invokable.Pipeline.AsyncExecutionDelegate, CancellationToken>((_, terminal, _) => terminal());
-        var service = CreateService(executionPipelineServiceOverride: pipeline.Object);
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var service = CreateService(executionPipelineServiceOverride: pipeline.Object, eventPublisher: eventPublisher.Object);
         var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunUntilReleased))!)
         {
             MaxConcurrency = 1
@@ -433,6 +446,26 @@ public class JobTaskExecutionServiceTests
         await first.Task;
 
         Assert.That(first.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+
+        await VerifyEventPublishedAsync(eventPublisher, executionEvent =>
+            executionEvent.Type == JobExecutionEventType.Skipped && executionEvent.JobTask == second && executionEvent.Context == null);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_records_journal_entries_through_the_journal_service()
+    {
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var journalService = CreateJournalService(eventPublisher.Object);
+        var service = CreateService(eventPublisher: eventPublisher.Object, journalService: journalService);
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+
+        var result = await service.ExecuteAsync(job);
+        await result.Task;
+
+        Assert.That(journalService.ReadEntries(result.JobTaskId).Select(entry => entry.Message), Does.Contain("Job execution started."));
+
+        await VerifyJournalEventPublishedAsync(eventPublisher, journalEvent =>
+            journalEvent.JobTask == result && journalEvent.Entry.Message == "Job execution started.");
     }
 
     [Test]
@@ -504,15 +537,17 @@ public class JobTaskExecutionServiceTests
     public async Task ExecuteAsync_records_start_and_end_in_the_journal()
     {
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
-        var service = CreateService();
+        var journalService = CreateJournalService();
+        var service = CreateService(journalService: journalService);
 
         var jobTask = await service.ExecuteAsync(job);
         await jobTask.Task;
 
-        Assert.That(jobTask.Journal, Has.Count.EqualTo(2));
-        Assert.That(jobTask.Journal[0].Message, Is.EqualTo("Job execution started."));
-        Assert.That(jobTask.Journal[^1].Message, Does.Contain("Job execution ended with status"));
-        Assert.That(jobTask.Journal[^1].Message, Does.Contain("Completed"));
+        var entries = journalService.ReadEntries(jobTask.JobTaskId);
+        Assert.That(entries, Has.Count.EqualTo(2));
+        Assert.That(entries[0].Message, Is.EqualTo("Job execution started."));
+        Assert.That(entries[^1].Message, Does.Contain("Job execution ended with status"));
+        Assert.That(entries[^1].Message, Does.Contain("Completed"));
     }
 
     [Test]
@@ -540,13 +575,14 @@ public class JobTaskExecutionServiceTests
         {
             LoggerKind = JobLoggerKind.Application
         };
-        var service = CreateService();
+        var journalService = CreateJournalService();
+        var service = CreateService(journalService: journalService);
 
         var jobTask = await service.ExecuteAsync(job);
         await jobTask.Task;
 
         Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
-        Assert.That(jobTask.Journal, Is.Not.Empty);
+        Assert.That(journalService.ReadEntries(jobTask.JobTaskId), Is.Not.Empty);
     }
 
     [Test]
@@ -559,14 +595,15 @@ public class JobTaskExecutionServiceTests
             LoggerKind = JobLoggerKind.Custom,
             Logger = customLogger
         };
-        var service = CreateService();
+        var journalService = CreateJournalService();
+        var service = CreateService(journalService: journalService);
 
         var jobTask = await service.ExecuteAsync(job);
         await jobTask.Task;
 
         Assert.That(target.ReceivedLogger, Is.Not.Null);
         Assert.That(customLogger.Messages, Has.Some.Contains("logged by the job"));
-        Assert.That(jobTask.Journal, Has.Some.Matches<JobTaskJournalEntry>(entry => entry.Message == "logged by the job"));
+        Assert.That(journalService.ReadEntries(jobTask.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry => entry.Message == "logged by the job"));
     }
 
     [Test]
@@ -731,12 +768,14 @@ public class JobTaskExecutionServiceTests
     public void Execute_marks_job_failed_when_target_method_throws_synchronously()
     {
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.ThrowSynchronously))!);
+        var journalService = CreateJournalService();
+        var service = CreateService(journalService: journalService);
 
-        var result = (JobTask)CreateService().Execute(job);
+        var result = (JobTask)service.Execute(job);
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
         Assert.That(result.Status.Message, Does.Contain("synchronous failure"));
-        Assert.That(result.Journal, Has.Some.Matches<JobTaskJournalEntry>(entry =>
+        Assert.That(journalService.ReadEntries(result.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry =>
             entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure")));
     }
 
@@ -782,7 +821,7 @@ public class JobTaskExecutionServiceTests
         Assert.That(result.Status.Message, Does.Contain("disposal failure"));
     }
 
-    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null, IJobExecutionConditionService? executionConditionServiceOverride = null)
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null, IJobExecutionConditionService? executionConditionServiceOverride = null, IJobTaskJournalService? journalService = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -810,8 +849,48 @@ public class JobTaskExecutionServiceTests
             executionPipelineServiceOverride ?? executionPipelineService.Object,
             targetObjectCacheService ?? new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
             new JobQueueService(),
+            journalService ?? CreateJournalService(),
             applicationLifetime,
             eventPublisher);
+    }
+
+    private static JobTaskJournalService CreateJournalService(IInvokableEventPublisher? eventPublisher = null)
+    {
+        return new JobTaskJournalService(NullLogger<JobTaskJournalService>.Instance, eventPublisher);
+    }
+
+    private static async Task VerifyEventPublishedAsync(Mock<IInvokableEventPublisher> eventPublisher, Func<JobExecutionEvent, bool> matches)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                eventPublisher.Verify(item => item.PublishAsync(It.Is<JobExecutionEvent>(executionEvent => matches(executionEvent)), It.IsAny<CancellationToken>()), Times.Once);
+                return;
+            }
+            catch (MockException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
+    private static async Task VerifyJournalEventPublishedAsync(Mock<IInvokableEventPublisher> eventPublisher, Func<JobTaskJournalEvent, bool> matches)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                eventPublisher.Verify(item => item.PublishAsync(It.Is<JobTaskJournalEvent>(journalEvent => matches(journalEvent)), It.IsAny<CancellationToken>()), Times.Once);
+                return;
+            }
+            catch (MockException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+        }
     }
 
     private sealed class DependencyTarget

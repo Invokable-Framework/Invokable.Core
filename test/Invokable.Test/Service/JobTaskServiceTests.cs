@@ -1,8 +1,10 @@
 using Invokable.Conditions;
 using Invokable.Exceptions;
+using Invokable.Observability;
 using Invokable.Pipeline;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System;
 using System.Linq;
@@ -253,6 +255,63 @@ public class JobTaskServiceTests
         Assert.That(second.Status.Status, Is.EqualTo(JobTaskStatusEnum.Cancelled));
     }
 
+    [Test]
+    public async Task ExecuteAsync_publishes_a_queued_event_when_the_recorded_task_waits_for_its_start()
+    {
+        var job = Mock.Of<IJob>();
+        var jobTask = new Mock<IJobTask>();
+        jobTask.SetupGet(item => item.Status).Returns(new JobTaskStatus(JobTaskStatusEnum.Pending, string.Empty));
+        jobTask.SetupGet(item => item.JobTaskId).Returns(Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(jobTask.Object);
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, eventPublisher.Object);
+
+        await service.ExecuteAsync(job);
+
+        await VerifyQueuedEventPublishedAsync(eventPublisher, executionEvent =>
+            executionEvent.Type == JobExecutionEventType.Queued && executionEvent.JobTask == jobTask.Object && executionEvent.Context == null);
+    }
+
+    [Test]
+    public async Task Execute_does_not_publish_a_queued_event_when_the_task_already_finished_synchronously()
+    {
+        var job = Mock.Of<IJob>();
+        var jobTask = new Mock<IJobTask>();
+        jobTask.SetupGet(item => item.Status).Returns(new JobTaskStatus(JobTaskStatusEnum.Completed, string.Empty));
+        jobTask.SetupGet(item => item.JobTaskId).Returns(Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        executionService
+            .Setup(item => item.Execute(job, It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .Returns(jobTask.Object);
+        var eventPublisher = new Mock<IInvokableEventPublisher>();
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, eventPublisher.Object);
+
+        service.Execute(job);
+        await Task.Delay(50);
+
+        eventPublisher.Verify(item => item.PublishAsync(It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Queued), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static async Task VerifyQueuedEventPublishedAsync(Mock<IInvokableEventPublisher> eventPublisher, Func<JobExecutionEvent, bool> matches)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                eventPublisher.Verify(item => item.PublishAsync(It.Is<JobExecutionEvent>(executionEvent => matches(executionEvent)), It.IsAny<CancellationToken>()), Times.Once);
+                return;
+            }
+            catch (MockException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
     private static JobTaskService CreateService()
     {
         return new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), new Mock<IJobTaskExecutionService>().Object);
@@ -284,7 +343,8 @@ public class JobTaskServiceTests
             executionConditionService.Object,
             executionPipelineService.Object,
             new JobTargetObjectCacheService(Mock.Of<IServiceProvider>()),
-            new JobQueueService());
+            new JobQueueService(),
+            new JobTaskJournalService(NullLogger<JobTaskJournalService>.Instance));
     }
 
     private sealed class TestTarget

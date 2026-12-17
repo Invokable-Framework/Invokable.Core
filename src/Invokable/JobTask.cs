@@ -65,33 +65,6 @@ namespace Invokable
         /// <inheritdoc />
         public IReadOnlyDictionary<string, object?> Arguments { get; internal set; } = new Dictionary<string, object?>();
 
-        private readonly object journalLock = new object();
-        private readonly List<JobTaskJournalEntry> journal = new List<JobTaskJournalEntry>();
-
-        /// <inheritdoc />
-        public IReadOnlyList<JobTaskJournalEntry> Journal
-        {
-            get
-            {
-                lock (journalLock)
-                {
-                    return journal.ToArray();
-                }
-            }
-        }
-
-        /// <summary>Adds an entry to the journal of this job task.</summary>
-        /// <param name="timestamp">The UTC time of the entry.</param>
-        /// <param name="level">The log level of the entry.</param>
-        /// <param name="message">The message of the entry.</param>
-        internal void AddJournalEntry(DateTime timestamp, LogLevel level, string message)
-        {
-            lock (journalLock)
-            {
-                journal.Add(new JobTaskJournalEntry(timestamp, level, message));
-            }
-        }
-
         /// <summary>Gets the source that cancels this job task execution.</summary>
         internal CancellationTokenSource CancellationSource => cancellationSource;
 

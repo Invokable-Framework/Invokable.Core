@@ -47,7 +47,4 @@ public interface IJobTask
 
     /// <summary>Gets the state of the running execution; the target method sets it through the execution context (for example for dashboards).</summary>
     string? State { get; }
-
-    /// <summary>Gets the journal of this job task; every log entry of the execution is recorded here.</summary>
-    IReadOnlyList<JobTaskJournalEntry> Journal { get; }
 }

@@ -1,0 +1,17 @@
+using System;
+
+namespace Invokable.Service;
+
+/// <summary>Coordinates the journal of job tasks; the service is the single owner of the journal and publishes every recorded entry as <see cref="Invokable.Observability.JobTaskJournalEvent"/>.</summary>
+public interface IJobTaskJournalService
+{
+    /// <summary>Records an entry in the journal of the job task; the entry is published as a journal event and, when a persistence is registered, written to it asynchronously in recording order.</summary>
+    /// <param name="jobTask">The job task whose journal receives the entry.</param>
+    /// <param name="entry">The entry to record.</param>
+    void Record(IJobTask jobTask, JobTaskJournalEntry entry);
+
+    /// <summary>Reads the cached journal entries of one job task in recording order; the cache is the single source for the live entries of an execution.</summary>
+    /// <param name="jobTaskId">The unique identifier of the job task whose journal is read.</param>
+    /// <returns>The entries in recording order, or an empty collection when nothing was recorded.</returns>
+    IReadOnlyList<JobTaskJournalEntry> ReadEntries(Guid jobTaskId);
+}
