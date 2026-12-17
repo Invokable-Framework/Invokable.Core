@@ -44,7 +44,7 @@ namespace Invokable.Service
         {
             ArgumentNullException.ThrowIfNull(formatter);
 
-            journalService.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, logLevel, formatter(state, exception)));
+            journalService.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, logLevel, formatter(state, exception), exception?.ToString()));
 
             if (target.IsEnabled(logLevel))
             {

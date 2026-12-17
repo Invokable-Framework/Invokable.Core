@@ -777,6 +777,10 @@ public class JobTaskExecutionServiceTests
         Assert.That(result.Status.Message, Does.Contain("synchronous failure"));
         Assert.That(journalService.ReadEntries(result.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry =>
             entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure")));
+
+        var failedEntry = journalService.ReadEntries(result.JobTaskId).Single(entry => entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure"));
+        Assert.That(failedEntry.StackTrace, Is.Not.Null);
+        Assert.That(failedEntry.StackTrace, Does.Contain("ThrowSynchronously"));
     }
 
     [Test]
