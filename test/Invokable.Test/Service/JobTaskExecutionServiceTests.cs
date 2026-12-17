@@ -2,6 +2,8 @@ using Invokable.Conditions;
 using Invokable.Configuration;
 using Invokable.Exceptions;
 using Invokable.Observability;
+using Invokable.Storages;
+using Invokable.Storages.Records;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -825,7 +827,7 @@ public class JobTaskExecutionServiceTests
         Assert.That(result.Status.Message, Does.Contain("disposal failure"));
     }
 
-    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null, IJobExecutionConditionService? executionConditionServiceOverride = null, IJobTaskJournalService? journalService = null)
+    private static JobTaskExecutionService CreateService(IServiceScopeFactory? scopeFactoryOverride = null, IJobTargetObjectCacheService? targetObjectCacheService = null, IHostApplicationLifetime? applicationLifetime = null, IJobExecutionPipelineService? executionPipelineServiceOverride = null, IInvokableEventPublisher? eventPublisher = null, IJobExecutionConditionService? executionConditionServiceOverride = null, IJobTaskJournalService? journalService = null, IJobTaskStore? taskStore = null)
     {
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -855,7 +857,31 @@ public class JobTaskExecutionServiceTests
             new JobQueueService(),
             journalService ?? CreateJournalService(),
             applicationLifetime,
-            eventPublisher);
+            eventPublisher,
+            taskStore);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_persists_the_task_at_lifecycle_transitions()
+    {
+        var records = new List<JobTaskRecord>();
+        var taskStore = new Mock<IJobTaskStore>();
+        taskStore
+            .Setup(item => item.UpsertAsync(It.IsAny<JobTaskRecord>(), It.IsAny<CancellationToken>()))
+            .Callback<JobTaskRecord, CancellationToken>((record, _) => records.Add(record))
+            .Returns(Task.CompletedTask);
+        var service = CreateService(taskStore: taskStore.Object);
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+
+        var result = await service.ExecuteAsync(job);
+        await result.Task;
+
+        Assert.That(records, Is.Not.Empty);
+        Assert.That(records[0].Status, Is.EqualTo(JobTaskStatusEnum.Pending), "The task is persisted as soon as it is created.");
+        Assert.That(records.Select(record => record.Status), Does.Contain(JobTaskStatusEnum.Running));
+        Assert.That(records[^1].Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(records.All(record => record.JobId == "job-1"), Is.True);
+        Assert.That(records.All(record => record.JobTaskId == result.JobTaskId), Is.True);
     }
 
     private static JobTaskJournalService CreateJournalService(IInvokableEventPublisher? eventPublisher = null)

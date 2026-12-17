@@ -1,5 +1,7 @@
 using Invokable.Conditions;
 using Invokable.Configuration;
+using Invokable.Storages;
+using Invokable.Storages.Records;
 using Invokable.Exceptions;
 using Invokable.Observability;
 using Invokable.Pipeline;
@@ -476,6 +478,81 @@ public class JobTaskServiceTests
         var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), new Mock<IJobTaskExecutionService>().Object);
 
         Assert.That(() => service.RemoveTasksOlderThan(TimeSpan.FromMinutes(-1)), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public async Task ReadTasksAsync_merges_persisted_history_with_cached_tasks()
+    {
+        var job = new Mock<IJob>();
+        job.SetupGet(item => item.Id).Returns("job-1");
+        var cachedId = Guid.NewGuid();
+        var historicalId = Guid.NewGuid();
+
+        var cachedTask = CreateFinishedTask(job.Object, DateTime.UtcNow.AddMinutes(-1), cachedId);
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { cachedTask.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job.Object, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var store = new Mock<IJobTaskStore>();
+        store
+            .Setup(item => item.ReadByJobAsync("job-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[]
+            {
+                new JobTaskRecord(cachedId, "job-1", DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow, JobTaskStatusEnum.Completed, "done", null, 1, null),
+                new JobTaskRecord(historicalId, "job-1", DateTime.UtcNow.AddHours(-5), DateTime.UtcNow.AddHours(-5), DateTime.UtcNow.AddHours(-4), JobTaskStatusEnum.Failed, "ancient failure", null, 2, null)
+            });
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, null, null, store.Object);
+
+        await service.ExecuteAsync(job.Object);
+
+        var tasks = await service.ReadTasksAsync(job.Object);
+
+        Assert.That(tasks, Has.Count.EqualTo(2), "The cached task must win the dedup against its own store copy.");
+        Assert.That(tasks.Any(task => task.JobTaskId == cachedId), Is.True);
+        var historical = tasks.First(task => task.JobTaskId == historicalId);
+        Assert.That(historical.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
+        Assert.That(historical.Status.Message, Is.EqualTo("ancient failure"));
+        Assert.That(historical.Result, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Eviction_keeps_persisted_history_readable()
+    {
+        var job = new Mock<IJob>();
+        job.SetupGet(item => item.Id).Returns("job-1");
+        var journalService = new Mock<IJobTaskJournalService>();
+        var options = new JobTaskCacheOptions { MaxJobTaskCache = 1 };
+
+        var older = CreateFinishedTask(job.Object, DateTime.UtcNow.AddMinutes(-2), Guid.NewGuid());
+        var newer = CreateFinishedTask(job.Object, DateTime.UtcNow.AddMinutes(-1), Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { older.Object, newer.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job.Object, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var store = new Mock<IJobTaskStore>();
+        store
+            .Setup(item => item.ReadByJobAsync("job-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[]
+            {
+                new JobTaskRecord(older.Object.JobTaskId, "job-1", older.Object.SignalDate, DateTime.UtcNow.AddMinutes(-2), DateTime.UtcNow.AddMinutes(-2), JobTaskStatusEnum.Completed, "older done", null, 1, null),
+                new JobTaskRecord(newer.Object.JobTaskId, "job-1", newer.Object.SignalDate, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow, JobTaskStatusEnum.Completed, "newer done", null, 2, null)
+            });
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, journalService.Object, options, store.Object);
+
+        await service.ExecuteAsync(job.Object);
+        await service.ExecuteAsync(job.Object);
+
+        var cacheTasks = await service.ReadTasksAsync(job.Object);
+        Assert.That(cacheTasks.Count, Is.EqualTo(2), "The evicted task stays readable through the store merge.");
+        Assert.That(cacheTasks.Any(task => task.JobTaskId == older.Object.JobTaskId), Is.True);
+
+        journalService.Verify(item => item.Discard(older.Object.JobTaskId), Times.Once);
     }
 
     private static Mock<IJobTask> CreateFinishedTask(IJob job, DateTime signalDate, Guid jobTaskId)

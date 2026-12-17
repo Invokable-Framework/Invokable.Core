@@ -291,6 +291,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
                 jobTask.TotalDuration);
             jobLogger?.LogInformation("Job execution ended with status {JobTaskStatus}.", jobTask.Status.Status);
             jobLogger?.Dispose();
+            await UpsertTaskAsync(jobTask);
 
             if (jobTask.CompletionSource.TrySetResult() && job.MaxConcurrency.HasValue)
             {

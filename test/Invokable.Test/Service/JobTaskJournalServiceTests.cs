@@ -1,7 +1,10 @@
 using Invokable.Observability;
+using Invokable.Storages;
+using Invokable.Storages.Records;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 using System;
 using System.Linq;
@@ -73,6 +76,64 @@ public class JobTaskJournalServiceTests
         service.Discard(jobTask.JobTaskId);
 
         Assert.That(await service.ReadEntriesAsync(jobTask.JobTaskId), Is.Empty);
+    }
+
+    [Test]
+    public async Task Record_hands_records_to_the_registered_store_in_recording_order()
+    {
+        var records = new List<JobTaskJournalRecord>();
+        var store = new Mock<IJobTaskJournalStore>();
+        store
+            .Setup(item => item.AppendAsync(It.IsAny<JobTaskJournalRecord>(), It.IsAny<CancellationToken>()))
+            .Callback<JobTaskJournalRecord, CancellationToken>((record, _) => records.Add(record))
+            .Returns(Task.CompletedTask);
+
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+        var jobTask = new JobTask(job);
+        var service = new JobTaskJournalService(NullLogger<JobTaskJournalService>.Instance, null, store.Object);
+
+        service.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Information, "first"));
+        service.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Warning, "second"));
+        service.Dispose();
+
+        Assert.That(records.Select(record => record.Message), Is.EqualTo(new[] { "first", "second" }));
+        Assert.That(records.All(record => record.JobId == "job-1"), Is.True);
+        Assert.That(records.All(record => record.JobTaskId == jobTask.JobTaskId), Is.True);
+    }
+
+    [Test]
+    public async Task ReadEntriesAsync_falls_back_to_the_store_for_tasks_without_a_buffer()
+    {
+        var jobTaskId = Guid.NewGuid();
+        var store = new Mock<IJobTaskJournalStore>();
+        store
+            .Setup(item => item.ReadAsync(jobTaskId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new JobTaskJournalRecord("job-1", jobTaskId, DateTime.UtcNow, LogLevel.Error, "from store", "System.Exception: boom") });
+        var service = new JobTaskJournalService(NullLogger<JobTaskJournalService>.Instance, null, store.Object);
+
+        var entries = await service.ReadEntriesAsync(jobTaskId);
+
+        Assert.That(entries, Has.Count.EqualTo(1));
+        Assert.That(entries[0].Message, Is.EqualTo("from store"));
+        Assert.That(entries[0].StackTrace, Is.EqualTo("System.Exception: boom"));
+    }
+
+    [Test]
+    public async Task ReadEntriesAsync_prefers_the_buffer_over_the_store_for_live_tasks()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+        var jobTask = new JobTask(job);
+        var store = new Mock<IJobTaskJournalStore>();
+        store
+            .Setup(item => item.ReadAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new JobTaskJournalRecord("job-1", jobTask.JobTaskId, DateTime.UtcNow, LogLevel.Error, "stale store entry", null) });
+        var service = new JobTaskJournalService(NullLogger<JobTaskJournalService>.Instance, null, store.Object);
+
+        service.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Information, "fresh buffer entry"));
+
+        var entries = await service.ReadEntriesAsync(jobTask.JobTaskId);
+
+        Assert.That(entries.Select(entry => entry.Message), Is.EqualTo(new[] { "fresh buffer entry" }));
     }
 
     private static JobTaskJournalService CreateService(CapturingJournalHandler handler)
