@@ -3,6 +3,7 @@ using Invokable.Factory;
 using Invokable.Pipeline;
 using Invokable.Module;
 using Invokable.Observability;
+using System;
 
 namespace Invokable.Configuration;
 
@@ -51,5 +52,12 @@ public interface IInvokableConfigurationBuilder
     /// <typeparam name="TModule">The module type, which must have a public parameterless constructor.</typeparam>
     /// <returns>The same builder.</returns>
     IInvokableConfigurationBuilder AddInvokableModule<TModule>()
+        where TModule : class, IInvokableModule, new();
+
+    /// <summary>Creates, registers, and configures a module explicitly, with an optional configuration callback for the module instance.</summary>
+    /// <typeparam name="TModule">The module type, which must have a public parameterless constructor.</typeparam>
+    /// <param name="configure">An optional callback that configures the module instance before the module is applied.</param>
+    /// <returns>The same builder.</returns>
+    IInvokableConfigurationBuilder AddInvokableModule<TModule>(Action<TModule>? configure)
         where TModule : class, IInvokableModule, new();
 }

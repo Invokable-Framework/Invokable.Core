@@ -104,8 +104,18 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when module configuration fails.</exception>
     public IInvokableConfigurationBuilder AddInvokableModule<TModule>()
         where TModule : class, IInvokableModule, new()
+        => AddInvokableModule<TModule>(null);
+
+    /// <inheritdoc />
+    /// <typeparam name="TModule">The module type to instantiate and configure.</typeparam>
+    /// <param name="configure">An optional callback that configures the module instance before the module is applied.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when module configuration fails.</exception>
+    public IInvokableConfigurationBuilder AddInvokableModule<TModule>(Action<TModule>? configure)
+        where TModule : class, IInvokableModule, new()
     {
         var module = new TModule();
+        configure?.Invoke(module);
 
         try
         {

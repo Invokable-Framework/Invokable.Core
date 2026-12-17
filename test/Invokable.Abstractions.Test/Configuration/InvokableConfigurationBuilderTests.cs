@@ -1,3 +1,4 @@
+using Invokable.Module;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using System.Linq;
@@ -25,6 +26,19 @@ public class InvokableConfigurationBuilderTests
 
         var collection = (JobDescriptionCollection)services.Single(service => service.ServiceType == typeof(JobDescriptionCollection)).ImplementationInstance!;
         Assert.That(collection.Find("job-1"), Is.Not.Null);
+    }
+
+    [Test]
+    public void AddInvokableModule_applies_the_configuration_callback()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+
+        builder.AddInvokableModule<TestModule>(module => module.Value = 42);
+
+        var module = (TestModule)services.Single(service => service.ServiceType == typeof(TestModule)).ImplementationInstance!;
+        Assert.That(module.Value, Is.EqualTo(42));
+        Assert.That(services.Any(service => service.ServiceType == typeof(TestModuleService)), Is.True);
     }
 
     [Test]
@@ -69,6 +83,24 @@ public class InvokableConfigurationBuilderTests
     }
 
     private sealed record CustomEvent : IInvokableEvent;
+
+    private sealed class TestModule : IInvokableModule
+    {
+        public string Name => "Test";
+
+        public int Value { get; set; }
+
+        public void ConfigureServices(IServiceCollection services)
+        {
+            services.AddSingleton(new TestModuleService(Value));
+        }
+
+        public void Configure(IInvokableConfigurationBuilder builder)
+        {
+        }
+    }
+
+    private sealed record TestModuleService(int Value);
 
     private sealed class CustomEventHandler : IInvokableEventHandler<CustomEvent>
     {
