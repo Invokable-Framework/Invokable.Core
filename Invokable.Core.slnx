@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Invokable.Abstractions/Invokable.Abstractions.csproj" />
+    <Project Path="src/Invokable/Invokable.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Invokable.Abstractions.Test/Invokable.Abstractions.Test.csproj" Id="8cc24095-5058-48da-a29b-9ad8d710050c" />
+    <Project Path="test/Invokable.Test/Invokable.Test.csproj" Id="5b111311-675e-4dd7-82ab-7c550448e1ce" />
+  </Folder>
+</Solution>

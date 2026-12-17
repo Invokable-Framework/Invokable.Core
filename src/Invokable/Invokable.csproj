@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net11.0;net10.0;net9.0;net8.0</TargetFrameworks>
+		<PackageId>Invokable</PackageId>
+		<Description>The runtime implementation of Invokable.Core — a small, extensible job-execution library for .NET that executes ordinary methods as controlled, observable jobs.</Description>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Invokable.Abstractions\Invokable.Abstractions.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="..\..\README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
+</Project>

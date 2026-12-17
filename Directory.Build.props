@@ -1,0 +1,31 @@
+<Project>
+
+	<PropertyGroup>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<RootNamespace>Invokable</RootNamespace>
+
+		<!-- Versioning: releases override this through git tags (v1.2.3 → dotnet pack -p:VersionPrefix=1.2.3). -->
+		<VersionPrefix>0.1.0</VersionPrefix>
+
+		<!-- Package metadata -->
+		<Authors>Invokable-Team</Authors>
+		<Company>Invokable-Team</Company>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<RepositoryUrl>https://github.com/Invokable-Framework/Invokable.Core.git</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<PackageTags>jobs;execution;tasks;middleware;cancellation;pipeline;dependency-injection</PackageTags>
+
+		<!-- Deterministic builds; CI environments set ContinuousIntegrationBuild through the CI environment variable. -->
+		<Deterministic>true</Deterministic>
+		<ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+
+		<!-- Symbol packages -->
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+	</PropertyGroup>
+
+</Project>
