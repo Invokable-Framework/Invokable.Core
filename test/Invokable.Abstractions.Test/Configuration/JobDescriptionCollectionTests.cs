@@ -6,16 +6,20 @@ namespace Invokable.Configuration;
 public class JobDescriptionCollectionTests
 {
     [Test]
-    public void Add_registers_description_and_read_returns_it()
+    public void Add_registers_description_returns_builder_and_mutations_apply()
     {
         var collection = new JobDescriptionCollection();
         var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
 
         var result = collection.Add(description);
 
-        Assert.That(result, Is.SameAs(collection));
-        Assert.That(collection.Read("job-1"), Is.SameAs(description));
-        Assert.That(collection.Find("job-1"), Is.SameAs(description));
+        Assert.That(result, Is.AssignableTo<IJobDescriptionBuilder>());
+
+        result.Id("renamed").AsScoped();
+
+        Assert.That(description.Id, Is.EqualTo("renamed"));
+        Assert.That(description.TargetObjectLifetime, Is.EqualTo(TargetObjectLifetime.Scoped));
+        Assert.That(collection.Read("renamed"), Is.SameAs(description));
         Assert.That(collection.ReadAll(), Is.EquivalentTo(new[] { description }));
     }
 
@@ -37,7 +41,7 @@ public class JobDescriptionCollectionTests
         var collection = new JobDescriptionCollection();
         var target = new TestTarget();
 
-        collection.Add(target.Run, description => description.Id("job-1"));
+        collection.Add(target.Run).Id("job-1");
 
         var description = collection.Read("job-1");
         Assert.That(description.TargetObject, Is.SameAs(target));
@@ -50,7 +54,7 @@ public class JobDescriptionCollectionTests
         var collection = new JobDescriptionCollection();
         Expression<Func<TestTarget, Delegate>> targetExpression = static target => target.Run;
 
-        collection.Add(targetExpression, description => description.Id("job-1"));
+        collection.Add(targetExpression).Id("job-1");
 
         var description = collection.Read("job-1");
         Assert.That(description.TargetObject, Is.Null);

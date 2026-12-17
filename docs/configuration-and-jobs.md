@@ -4,17 +4,16 @@ The fluent configuration builder keeps registrations explicit and composable.
 
 ## Adding jobs
 
-Jobs are registered on a `JobDescriptionCollection` through `ConfigureJobs`. The registered descriptions are materialized into the job service when the application builds its service provider.
+Jobs are registered on a `JobDescriptionCollection` through `ConfigureJobs`. The registered descriptions are materialized into the job service when the application builds its service provider. `Add` returns the job description builder — the configuration chains directly after the registration:
 
 ```csharp
 services.AddInvokable(builder =>
 {
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<MyWorker>(worker => worker.RunAsync, description =>
-		{
-			description.Id("worker-run").AsScoped();
-		});
+		jobs.Add<MyWorker>(worker => worker.RunAsync)
+			.Id("worker-run")
+			.AsScoped();
 	});
 });
 ```
@@ -62,12 +61,10 @@ services.AddInvokable(builder =>
 {
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<OrderProcessor>(processor => processor.ProcessAsync, description =>
-		{
-			description.Id("order-processor")
-				.Parameter("priority", Priority.Normal)
-				.Parameter("retryCount", 3);
-		});
+		jobs.Add<OrderProcessor>(processor => processor.ProcessAsync)
+			.Id("order-processor")
+			.Parameter("priority", Priority.Normal)
+			.Parameter("retryCount", 3);
 	});
 });
 ```
@@ -112,10 +109,9 @@ services.AddInvokable(builder =>
 {
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<MigrationWorker>(worker => worker.MigrateAsync, description =>
-		{
-			description.Id("migration").TaskLimit(1);
-		});
+		jobs.Add<MigrationWorker>(worker => worker.MigrateAsync)
+			.Id("migration")
+			.TaskLimit(1);
 	});
 });
 ```
@@ -173,10 +169,9 @@ The application registers the factory through dependency injection and uses the 
 builder.AddJobFeatureFactory<RetryFeatureFactory>();
 builder.ConfigureJobs(jobs =>
 {
-	jobs.Add<ReportWorker>(worker => worker.GenerateAsync, description =>
-	{
-		description.Id("report").Retry(3);
-	});
+	jobs.Add<ReportWorker>(worker => worker.GenerateAsync)
+		.Id("report")
+		.Retry(3);
 });
 ```
 

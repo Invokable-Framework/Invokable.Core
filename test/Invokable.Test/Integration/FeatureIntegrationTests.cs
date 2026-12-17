@@ -22,7 +22,9 @@ public class FeatureIntegrationTests
             builder.AddExecutionMiddleware<RetryMiddleware>();
             builder.ConfigureJobs(jobs =>
             {
-                jobs.Add<Worker>(worker => worker.RunAsync, description => description.Id("report").Retry(3));
+                jobs.Add<Worker>(worker => worker.RunAsync)
+                    .Id("report")
+                    .Retry(3);
             });
         });
 

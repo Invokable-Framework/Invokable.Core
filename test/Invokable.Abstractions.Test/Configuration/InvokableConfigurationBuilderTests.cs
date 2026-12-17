@@ -48,8 +48,8 @@ public class InvokableConfigurationBuilderTests
         var builder = new InvokableConfigurationBuilder(services);
         Action action = static () => { };
 
-        builder.ConfigureJobs(jobs => jobs.Add(action, description => description.Id("job-1")));
-        builder.ConfigureJobs(jobs => jobs.Add(action, description => description.Id("job-2")));
+        builder.ConfigureJobs(jobs => jobs.Add(action).Id("job-1"));
+        builder.ConfigureJobs(jobs => jobs.Add(action).Id("job-2"));
 
         var collection = (JobDescriptionCollection)services.Single(service => service.ServiceType == typeof(JobDescriptionCollection)).ImplementationInstance!;
 
