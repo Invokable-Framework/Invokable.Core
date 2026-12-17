@@ -2,6 +2,7 @@
 using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Observability;
+using Invokable.Storages;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,8 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     private readonly IHostApplicationLifetime? applicationLifetime;
     private readonly IInvokableEventPublisher? eventPublisher;
     private readonly IJobTaskJournalService journalService;
+    private readonly IJobTaskStore? taskStore;
+    private readonly JobTaskFactory jobTaskFactory;
 
     /// <summary>Creates a job-task execution service.</summary>
     /// <param name="logger">The logger receiving lifecycle and failure information.</param>
@@ -40,7 +43,9 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <param name="journalService">The journal service owning the journal of every execution.</param>
     /// <param name="applicationLifetime">Optional host lifetime used to cancel work during shutdown.</param>
     /// <param name="eventPublisher">Optional publisher for lifecycle events.</param>
-    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IJobQueueService jobQueueService, IJobTaskJournalService journalService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null)
+    /// <param name="taskStore">Optional store persisting the job task at every lifecycle transition.</param>
+    /// <param name="jobTaskFactory">Optional factory mapping between live job tasks and persistable records.</param>
+    public JobTaskExecutionService(ILogger<JobTaskExecutionService> logger, IServiceScopeFactory serviceScopeFactory, IJobExecutionConditionService jobExecutionConditionService, IJobExecutionPipelineService executionPipelineService, IJobTargetObjectCacheService targetObjectCacheService, IJobQueueService jobQueueService, IJobTaskJournalService journalService, IHostApplicationLifetime? applicationLifetime = null, IInvokableEventPublisher? eventPublisher = null, IJobTaskStore? taskStore = null, JobTaskFactory? jobTaskFactory = null)
     {
         this.logger = logger;
         this.serviceScopeFactory = serviceScopeFactory;
@@ -49,6 +54,8 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         this.targetObjectCacheService = targetObjectCacheService;
         this.jobQueueService = jobQueueService;
         this.journalService = journalService;
+        this.taskStore = taskStore;
+        this.jobTaskFactory = jobTaskFactory ?? new JobTaskFactory();
         this.applicationLifetime = applicationLifetime;
         this.eventPublisher = eventPublisher;
     }
@@ -64,12 +71,13 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         var jobTask = CreateJobTask(job, arguments);
         var linkedCancellationSource = CreateLinkedCancellationSource(default, jobTask);
         jobTask.CancellationToken = linkedCancellationSource.Token;
+        UpsertTaskAsync(jobTask).GetAwaiter().GetResult();
 
         if (job.MaxConcurrency.HasValue)
         {
             if (AdmitWithQueue(jobTask, linkedCancellationSource) == JobQueueAdmission.Skipped)
             {
-                SkipJobTask(jobTask);
+                SkipJobTask(jobTask).GetAwaiter().GetResult();
             }
             else
             {
@@ -89,19 +97,20 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <param name="cancellationToken">A token that cancels execution before or during asynchronous work.</param>
     /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
     /// <returns>A task completing with the job task handle while execution continues in the background.</returns>
-    public Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object?>? arguments = null)
+    public async Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object?>? arguments = null)
     {
         ArgumentNullException.ThrowIfNull(job);
 
         var jobTask = CreateJobTask(job, arguments);
         var linkedCancellationSource = CreateLinkedCancellationSource(cancellationToken, jobTask);
         jobTask.CancellationToken = linkedCancellationSource.Token;
+        await UpsertTaskAsync(jobTask);
 
         if (job.MaxConcurrency.HasValue)
         {
             if (AdmitWithQueue(jobTask, linkedCancellationSource) == JobQueueAdmission.Skipped)
             {
-                SkipJobTask(jobTask);
+                await SkipJobTask(jobTask);
             }
         }
         else
@@ -109,7 +118,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             _ = Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource));
         }
 
-        return Task.FromResult<IJobTask>(jobTask);
+        return jobTask;
     }
 
     /// <summary>Admits a job task through the queue service, which starts it immediately, queues it, or skips it.</summary>
@@ -127,11 +136,12 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
     /// <summary>Marks a job task as skipped because it can neither start nor be queued, and completes it immediately.</summary>
     /// <param name="jobTask">The job task to skip.</param>
-    private void SkipJobTask(JobTask jobTask)
+    private async Task SkipJobTask(JobTask jobTask)
     {
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, "Job execution was skipped because the concurrency limit of the job is reached.");
         jobTask.EndDate = DateTime.UtcNow;
         jobTask.CompletionSource.TrySetResult();
+        await UpsertTaskAsync(jobTask);
         PublishEventFireAndForget(new JobExecutionEvent(JobExecutionEventType.Skipped, jobTask, message: jobTask.Status.Message));
     }
 
@@ -223,6 +233,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             jobTask.StartDate = DateTime.UtcNow;
             logger.LogInformation("Job execution started.");
             jobLogger.LogInformation("Job execution started.");
+            await UpsertTaskAsync(jobTask);
             await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Started, executionContext), effectiveCancellationToken);
 
             if (!await ProcessExecutionConditionsAsync(executionContext, jobTask, effectiveCancellationToken))
@@ -237,7 +248,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         {
             if (timeoutSource is not null && timeoutSource.IsCancellationRequested)
             {
-                TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {job.Timeout.Value}."));
+                await TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {job.Timeout.Value}."));
                 logger.LogWarning("Job execution timed out after {Timeout}.", job.Timeout.Value);
                 if (executionContext is not null)
                 {
@@ -246,7 +257,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             }
             else
             {
-                TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled."));
+                await TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Cancelled, "Job execution was cancelled."));
                 logger.LogWarning("Job execution was cancelled.");
                 if (executionContext is not null)
                 {
@@ -256,7 +267,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
         catch (Exception exception)
         {
-            TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message));
+            await TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Failed, exception.Message));
             logger.LogError(exception, "Job execution failed.");
             jobLogger?.LogError(exception, "Job execution failed: {Message}", exception.Message);
             if (executionContext is not null)
@@ -305,11 +316,30 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         return new JobTaskLogger(jobTask, journalService, target);
     }
 
+    /// <summary>Persists the current state of the job task when a store is registered; never throws into the lifecycle.</summary>
+    /// <param name="jobTask">The job task to persist.</param>
+    private async Task UpsertTaskAsync(JobTask jobTask)
+    {
+        if (taskStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await taskStore.UpsertAsync(jobTaskFactory.CreateRecord(jobTask), CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Persisting the job task {JobTaskId} failed.", jobTask.JobTaskId);
+        }
+    }
+
     /// <summary>Sets a terminal status of a job task unless it is already terminal; guards against races with the timeout timer.</summary>
     /// <param name="jobTask">The job task to update.</param>
     /// <param name="status">The terminal status to set.</param>
     /// <returns><see langword="true"/> when the status was set.</returns>
-    private static bool TrySetTerminalStatus(JobTask jobTask, JobTaskStatus status)
+    private async Task<bool> TrySetTerminalStatus(JobTask jobTask, JobTaskStatus status)
     {
         if (jobTask.Status.Status is not (JobTaskStatusEnum.Pending or JobTaskStatusEnum.Running))
         {
@@ -317,6 +347,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
 
         jobTask.Status = status;
+        await UpsertTaskAsync(jobTask);
         return true;
     }
 
@@ -326,7 +357,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     /// <param name="timeout">The configured timeout.</param>
     private void MarkTimedOut(JobTask jobTask, IJob job, TimeSpan timeout)
     {
-        if (!TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {timeout}.")))
+        if (!TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {timeout}.")).GetAwaiter().GetResult())
         {
             return;
         }
@@ -395,7 +426,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
 
         if (!executionConditionResult.CanExecute)
         {
-            TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Skipped, executionConditionResult.Message));
+            await TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Skipped, executionConditionResult.Message));
             logger.LogWarning("Job {JobName} skipped due to execution conditions: {Reason}", jobTask.Job.Name, executionConditionResult.Message);
             await PublishEventAsync(new JobExecutionEvent(JobExecutionEventType.Skipped, jobExecutionContext, message: executionConditionResult.Message), cancellationToken);
             return false;
@@ -420,6 +451,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
     {
         cancellationToken.ThrowIfCancellationRequested();
         jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Running, "Executing job");
+        await UpsertTaskAsync(jobTask);
         logger.LogDebug("Invoking target method {TargetMethod}.", jobTask.Job.TargetMethod.Name);
 
         var targetObject = targetObjectCacheService.GetTargetObject(jobTask.Job, executionContext.ServiceProvider);

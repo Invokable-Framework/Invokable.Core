@@ -17,7 +17,7 @@ namespace Invokable.Service;
 public class JobTaskServiceTests
 {
     [Test]
-    public void Execute_delegates_to_execution_service()
+    public async Task Execute_delegates_to_execution_service()
     {
         var job = Mock.Of<IJob>();
         var expectedTask = Mock.Of<IJobTask>();
@@ -34,7 +34,7 @@ public class JobTaskServiceTests
     }
 
     [Test]
-    public void Execute_stores_completed_job_task()
+    public async Task Execute_stores_completed_job_task()
     {
         var job = Mock.Of<IJob>();
         var expectedTask = Mock.Of<IJobTask>();
@@ -47,7 +47,7 @@ public class JobTaskServiceTests
         var result = service.Execute(job);
 
         Assert.That(result, Is.SameAs(expectedTask));
-        Assert.That(service.ReadTasks(job), Is.EquivalentTo(new[] { expectedTask }));
+        Assert.That(await service.ReadTasksAsync(job), Is.EquivalentTo(new[] { expectedTask }));
         Assert.That(service.ReadAllTasks(), Is.EquivalentTo(new[] { expectedTask }));
     }
 
@@ -67,12 +67,12 @@ public class JobTaskServiceTests
         var result = await service.ExecuteAsync(job);
 
         Assert.That(result, Is.SameAs(expectedTask));
-        Assert.That(service.ReadTasks(job), Is.EquivalentTo(new[] { expectedTask }));
+        Assert.That(await service.ReadTasksAsync(job), Is.EquivalentTo(new[] { expectedTask }));
         Assert.That(service.ReadAllTasks(), Is.EquivalentTo(new[] { expectedTask }));
     }
 
     [Test]
-    public void ReadTasks_separates_tasks_by_job()
+    public async Task ReadTasks_separates_tasks_by_job()
     {
         var job1 = Mock.Of<IJob>();
         var job2 = Mock.Of<IJob>();
@@ -87,16 +87,16 @@ public class JobTaskServiceTests
         service.Execute(job1);
         service.Execute(job2);
 
-        Assert.That(service.ReadTasks(job1), Is.EquivalentTo(new[] { task1 }));
-        Assert.That(service.ReadTasks(job2), Is.EquivalentTo(new[] { task2 }));
+        Assert.That(await service.ReadTasksAsync(job1), Is.EquivalentTo(new[] { task1 }));
+        Assert.That(await service.ReadTasksAsync(job2), Is.EquivalentTo(new[] { task2 }));
     }
 
     [Test]
-    public void ReadTasks_returns_empty_collection_for_job_without_tasks()
+    public async Task ReadTasks_returns_empty_collection_for_job_without_tasks()
     {
         var service = CreateService();
 
-        Assert.That(service.ReadTasks(Mock.Of<IJob>()), Is.Empty);
+        Assert.That(await service.ReadTasksAsync(Mock.Of<IJob>()), Is.Empty);
     }
 
     [Test]
@@ -104,7 +104,7 @@ public class JobTaskServiceTests
     {
         var service = CreateService();
 
-        Assert.Throws<ArgumentNullException>(() => service.ReadTasks(null!));
+        Assert.Throws<ArgumentNullException>(() => service.ReadTasksAsync(null!));
     }
 
     [Test]
@@ -318,7 +318,7 @@ public class JobTaskServiceTests
         await service.ExecuteAsync(job);
         await service.ExecuteAsync(job);
 
-        var tasks = service.ReadTasks(job);
+        var tasks = await service.ReadTasksAsync(job);
         Assert.That(tasks.Select(item => item.JobTaskId), Is.EqualTo(new[] { second.Object.JobTaskId, third.Object.JobTaskId }));
         journalService.Verify(item => item.Discard(first.Object.JobTaskId), Times.Once);
         journalService.Verify(item => item.Discard(second.Object.JobTaskId), Times.Never);
@@ -351,7 +351,7 @@ public class JobTaskServiceTests
         await service.ExecuteAsync(job);
         await service.ExecuteAsync(job);
 
-        var tasks = service.ReadTasks(job);
+        var tasks = await service.ReadTasksAsync(job);
         Assert.That(tasks.Count, Is.EqualTo(2));
         Assert.That(tasks.Any(item => item.JobTaskId == running.Object.JobTaskId), Is.True);
         Assert.That(tasks.Any(item => item.JobTaskId == oldestFinished.Object.JobTaskId), Is.False);
@@ -380,7 +380,7 @@ public class JobTaskServiceTests
         await service.ExecuteAsync(job);
         await service.ExecuteAsync(job);
 
-        Assert.That(service.ReadTasks(job), Has.Count.EqualTo(3));
+        Assert.That(await service.ReadTasksAsync(job), Has.Count.EqualTo(3));
         journalService.Verify(item => item.Discard(It.IsAny<Guid>()), Times.Never);
     }
 
@@ -406,7 +406,7 @@ public class JobTaskServiceTests
         await service.ExecuteAsync(job);
         await service.ExecuteAsync(job);
 
-        var tasks = service.ReadTasks(job);
+        var tasks = await service.ReadTasksAsync(job);
         Assert.That(tasks.Select(item => item.JobTaskId), Is.EqualTo(new[] { fresh.Object.JobTaskId }));
         journalService.Verify(item => item.Discard(oldest.Object.JobTaskId), Times.Once);
         journalService.Verify(item => item.Discard(aged.Object.JobTaskId), Times.Once);
@@ -436,7 +436,7 @@ public class JobTaskServiceTests
         var removed = service.RemoveTasksOlderThan(TimeSpan.FromHours(1));
 
         Assert.That(removed, Is.EqualTo(2));
-        var tasks = service.ReadTasks(job);
+        var tasks = await service.ReadTasksAsync(job);
         Assert.That(tasks.Select(item => item.JobTaskId), Is.EqualTo(new[] { fresh.Object.JobTaskId }));
         journalService.Verify(item => item.Discard(oldest.Object.JobTaskId), Times.Once);
         journalService.Verify(item => item.Discard(aged.Object.JobTaskId), Times.Once);
@@ -466,7 +466,7 @@ public class JobTaskServiceTests
         var removed = service.RemoveTasksOlderThan(TimeSpan.FromMinutes(1));
 
         Assert.That(removed, Is.EqualTo(1));
-        var tasks = service.ReadTasks(job);
+        var tasks = await service.ReadTasksAsync(job);
         Assert.That(tasks.Single().JobTaskId, Is.EqualTo(running.Object.JobTaskId));
     }
 

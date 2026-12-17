@@ -43,10 +43,10 @@ namespace Invokable.Service
         /// <returns>The recorded job task, or <see langword="null"/> when no job task with the identifier is recorded.</returns>
         IJobTask? FindTask(Guid jobTaskId);
 
-        /// <summary>Reads all job tasks that were recorded for a job.</summary>
+        /// <summary>Reads the job tasks recorded for a job, merged with the persisted history when a store is registered.</summary>
         /// <param name="job">The job whose recorded tasks are returned.</param>
-        /// <returns>A snapshot of the recorded job tasks, or an empty collection when nothing was recorded.</returns>
-        IReadOnlyCollection<IJobTask> ReadTasks(IJob job);
+        /// <returns>A snapshot of the recorded job tasks — cached and persisted, newest first — or an empty collection when nothing was recorded.</returns>
+        Task<IReadOnlyCollection<IJobTask>> ReadTasksAsync(IJob job);
 
         /// <summary>Reads all recorded job tasks.</summary>
         /// <returns>A snapshot of all recorded job tasks.</returns>

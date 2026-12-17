@@ -23,7 +23,7 @@ public class JobTaskJournalServiceTests
         var entry = new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Information, "hello journal");
         service.Record(jobTask, entry);
 
-        var entries = service.ReadEntries(jobTask.JobTaskId);
+        var entries = await service.ReadEntriesAsync(jobTask.JobTaskId);
         Assert.That(entries, Has.Count.EqualTo(1));
         Assert.That(entries[0].Message, Is.EqualTo("hello journal"));
 
@@ -34,7 +34,7 @@ public class JobTaskJournalServiceTests
     }
 
     [Test]
-    public void ReadEntries_returns_the_entries_of_one_task_in_recording_order_and_isolated_per_task()
+    public async Task ReadEntries_returns_the_entries_of_one_task_in_recording_order_and_isolated_per_task()
     {
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
         var firstTask = new JobTask(job);
@@ -45,34 +45,34 @@ public class JobTaskJournalServiceTests
         service.Record(firstTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Warning, "first-2"));
         service.Record(secondTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Error, "second-1"));
 
-        var firstEntries = service.ReadEntries(firstTask.JobTaskId);
+        var firstEntries = await service.ReadEntriesAsync(firstTask.JobTaskId);
         Assert.That(firstEntries.Select(entry => entry.Message), Is.EqualTo(new[] { "first-1", "first-2" }));
 
-        var secondEntries = service.ReadEntries(secondTask.JobTaskId);
+        var secondEntries = await service.ReadEntriesAsync(secondTask.JobTaskId);
         Assert.That(secondEntries.Select(entry => entry.Message), Is.EqualTo(new[] { "second-1" }));
     }
 
     [Test]
-    public void ReadEntries_of_an_unknown_job_task_returns_an_empty_collection()
+    public async Task ReadEntries_of_an_unknown_job_task_returns_an_empty_collection()
     {
         var service = CreateService(new CapturingJournalHandler());
 
-        Assert.That(service.ReadEntries(Guid.NewGuid()), Is.Empty);
+        Assert.That(await service.ReadEntriesAsync(Guid.NewGuid()), Is.Empty);
     }
 
     [Test]
-    public void Discard_removes_the_cached_entries_of_a_job_task()
+    public async Task Discard_removes_the_cached_entries_of_a_job_task()
     {
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
         var jobTask = new JobTask(job);
         var service = CreateService(new CapturingJournalHandler());
 
         service.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Information, "cached"));
-        Assert.That(service.ReadEntries(jobTask.JobTaskId), Is.Not.Empty);
+        Assert.That(await service.ReadEntriesAsync(jobTask.JobTaskId), Is.Not.Empty);
 
         service.Discard(jobTask.JobTaskId);
 
-        Assert.That(service.ReadEntries(jobTask.JobTaskId), Is.Empty);
+        Assert.That(await service.ReadEntriesAsync(jobTask.JobTaskId), Is.Empty);
     }
 
     private static JobTaskJournalService CreateService(CapturingJournalHandler handler)

@@ -10,10 +10,10 @@ public interface IJobTaskJournalService
     /// <param name="entry">The entry to record.</param>
     void Record(IJobTask jobTask, JobTaskJournalEntry entry);
 
-    /// <summary>Reads the cached journal entries of one job task in recording order; the cache is the single source for the live entries of an execution.</summary>
+    /// <summary>Reads the journal entries of one job task; live entries come from the cache, entries of evicted or pre-restart tasks from the store when one is registered.</summary>
     /// <param name="jobTaskId">The unique identifier of the job task whose journal is read.</param>
     /// <returns>The entries in recording order, or an empty collection when nothing was recorded.</returns>
-    IReadOnlyList<JobTaskJournalEntry> ReadEntries(Guid jobTaskId);
+    Task<IReadOnlyList<JobTaskJournalEntry>> ReadEntriesAsync(Guid jobTaskId);
 
     /// <summary>Removes the cached journal entries of a job task from memory, for example when the task is evicted from the job task cache.</summary>
     /// <param name="jobTaskId">The unique identifier of the job task whose journal is discarded.</param>

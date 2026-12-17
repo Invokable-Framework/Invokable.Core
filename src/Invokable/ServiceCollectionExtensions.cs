@@ -5,9 +5,11 @@ using Invokable.Factory;
 using Invokable.Module;
 using Invokable.Pipeline;
 using Invokable.Service;
+using Invokable.Storages;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -44,14 +46,31 @@ public static class ServiceCollectionExtensions
             return jobService;
         });
 
+        services.AddSingleton<JobTaskFactory>();
         services.AddSingleton<IJobTaskService>(serviceProvider => new JobTaskService(
             serviceProvider.GetRequiredService<ILogger<JobTaskService>>(),
             serviceProvider.GetRequiredService<IJobTaskExecutionService>(),
             serviceProvider.GetService<IInvokableEventPublisher>(),
             serviceProvider.GetRequiredService<IJobTaskJournalService>(),
-            serviceProvider.GetService<JobTaskCacheOptions>() ?? new JobTaskCacheOptions()));
-        services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
-        services.AddSingleton<IJobTaskJournalService, JobTaskJournalService>();
+            serviceProvider.GetService<JobTaskCacheOptions>() ?? new JobTaskCacheOptions(),
+            serviceProvider.GetService<IJobTaskStore>(),
+            serviceProvider.GetRequiredService<JobTaskFactory>()));
+        services.AddSingleton<IJobTaskExecutionService>(serviceProvider => new JobTaskExecutionService(
+            serviceProvider.GetRequiredService<ILogger<JobTaskExecutionService>>(),
+            serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+            serviceProvider.GetRequiredService<IJobExecutionConditionService>(),
+            serviceProvider.GetRequiredService<IJobExecutionPipelineService>(),
+            serviceProvider.GetRequiredService<IJobTargetObjectCacheService>(),
+            serviceProvider.GetRequiredService<IJobQueueService>(),
+            serviceProvider.GetRequiredService<IJobTaskJournalService>(),
+            serviceProvider.GetService<IHostApplicationLifetime>(),
+            serviceProvider.GetService<IInvokableEventPublisher>(),
+            serviceProvider.GetService<IJobTaskStore>(),
+            serviceProvider.GetRequiredService<JobTaskFactory>()));
+        services.AddSingleton<IJobTaskJournalService>(serviceProvider => new JobTaskJournalService(
+            serviceProvider.GetService<ILogger<JobTaskJournalService>>(),
+            serviceProvider.GetService<IInvokableEventPublisher>(),
+            serviceProvider.GetService<IJobTaskJournalStore>()));
         services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();
         services.AddSingleton<IInvokableEventPublisher, InvokableEventPublisher>();
         services.AddSingleton<IInvokableEventCatalog>(serviceProvider =>

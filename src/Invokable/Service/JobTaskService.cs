@@ -2,6 +2,7 @@
 using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Observability;
+using Invokable.Storages;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -21,6 +22,8 @@ namespace Invokable.Service
         private readonly IInvokableEventPublisher? eventPublisher;
         private readonly IJobTaskJournalService? journalService;
         private readonly JobTaskCacheOptions jobTaskCacheOptions;
+        private readonly IJobTaskStore? taskStore;
+        private readonly JobTaskFactory jobTaskFactory;
         private readonly object syncRoot = new object();
         private readonly IDictionary<IJob, List<IJobTask>> jobTasks = new Dictionary<IJob, List<IJobTask>>();
 
@@ -30,13 +33,17 @@ namespace Invokable.Service
         /// <param name="eventPublisher">Optional publisher for the queued event raised when a recorded task waits for its start.</param>
         /// <param name="journalService">Optional journal service whose cached buffers are discarded together with evicted job tasks.</param>
         /// <param name="jobTaskCacheOptions">Optional cache options; without a limit the job task cache is unlimited.</param>
-        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService, IInvokableEventPublisher? eventPublisher = null, IJobTaskJournalService? journalService = null, JobTaskCacheOptions? jobTaskCacheOptions = null)
+        /// <param name="taskStore">Optional store whose persisted tasks are merged into the reads of the service.</param>
+        /// <param name="jobTaskFactory">Optional factory mapping between live job tasks and persistable records.</param>
+        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService, IInvokableEventPublisher? eventPublisher = null, IJobTaskJournalService? journalService = null, JobTaskCacheOptions? jobTaskCacheOptions = null, IJobTaskStore? taskStore = null, JobTaskFactory? jobTaskFactory = null)
         {
             this.logger = logger;
             this.jobTaskExecutionService = jobTaskExecutionService;
             this.eventPublisher = eventPublisher;
             this.journalService = journalService;
             this.jobTaskCacheOptions = jobTaskCacheOptions ?? new JobTaskCacheOptions();
+            this.taskStore = taskStore;
+            this.jobTaskFactory = jobTaskFactory ?? new JobTaskFactory();
         }
 
         /// <inheritdoc />
@@ -132,17 +139,39 @@ namespace Invokable.Service
 
         /// <inheritdoc />
         /// <param name="job">The job whose recorded tasks are returned.</param>
-        /// <returns>A snapshot of the recorded job tasks, or an empty collection when nothing was recorded.</returns>
-        public IReadOnlyCollection<IJobTask> ReadTasks(IJob job)
+        /// <returns>A snapshot of the recorded job tasks — cached and persisted, newest first — or an empty collection when nothing was recorded.</returns>
+        public Task<IReadOnlyCollection<IJobTask>> ReadTasksAsync(IJob job)
         {
             ArgumentNullException.ThrowIfNull(job);
 
+            return ReadTasksAsyncCore(job);
+        }
+
+        private async Task<IReadOnlyCollection<IJobTask>> ReadTasksAsyncCore(IJob job)
+        {
+            List<IJobTask> cached;
             lock (syncRoot)
             {
-                return jobTasks.TryGetValue(job, out var tasks)
-                    ? tasks.ToArray()
-                    : Array.Empty<IJobTask>();
+                cached = jobTasks.TryGetValue(job, out var tasks)
+                    ? tasks.ToList()
+                    : new List<IJobTask>();
             }
+
+            if (taskStore is null)
+            {
+                return cached;
+            }
+
+            var cachedIds = cached.Select(task => task.JobTaskId).ToHashSet();
+            var persisted = await taskStore.ReadByJobAsync(job.Id);
+            var merged = cached
+                .Concat(persisted
+                    .Where(record => !cachedIds.Contains(record.JobTaskId))
+                    .Select(record => (IJobTask)jobTaskFactory.CreatePersisted(job, record)));
+
+            return merged
+                .OrderByDescending(task => task.SignalDate)
+                .ToArray();
         }
 
         /// <inheritdoc />

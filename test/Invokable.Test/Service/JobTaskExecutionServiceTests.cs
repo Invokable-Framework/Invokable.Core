@@ -462,7 +462,7 @@ public class JobTaskExecutionServiceTests
         var result = await service.ExecuteAsync(job);
         await result.Task;
 
-        Assert.That(journalService.ReadEntries(result.JobTaskId).Select(entry => entry.Message), Does.Contain("Job execution started."));
+        Assert.That((await journalService.ReadEntriesAsync(result.JobTaskId)).Select(entry => entry.Message), Does.Contain("Job execution started."));
 
         await VerifyJournalEventPublishedAsync(eventPublisher, journalEvent =>
             journalEvent.JobTask == result && journalEvent.Entry.Message == "Job execution started.");
@@ -543,7 +543,7 @@ public class JobTaskExecutionServiceTests
         var jobTask = await service.ExecuteAsync(job);
         await jobTask.Task;
 
-        var entries = journalService.ReadEntries(jobTask.JobTaskId);
+        var entries = await journalService.ReadEntriesAsync(jobTask.JobTaskId);
         Assert.That(entries, Has.Count.EqualTo(2));
         Assert.That(entries[0].Message, Is.EqualTo("Job execution started."));
         Assert.That(entries[^1].Message, Does.Contain("Job execution ended with status"));
@@ -582,7 +582,7 @@ public class JobTaskExecutionServiceTests
         await jobTask.Task;
 
         Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
-        Assert.That(journalService.ReadEntries(jobTask.JobTaskId), Is.Not.Empty);
+        Assert.That(await journalService.ReadEntriesAsync(jobTask.JobTaskId), Is.Not.Empty);
     }
 
     [Test]
@@ -603,7 +603,7 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(target.ReceivedLogger, Is.Not.Null);
         Assert.That(customLogger.Messages, Has.Some.Contains("logged by the job"));
-        Assert.That(journalService.ReadEntries(jobTask.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry => entry.Message == "logged by the job"));
+        Assert.That(await journalService.ReadEntriesAsync(jobTask.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry => entry.Message == "logged by the job"));
     }
 
     [Test]
@@ -765,7 +765,7 @@ public class JobTaskExecutionServiceTests
     }
 
     [Test]
-    public void Execute_marks_job_failed_when_target_method_throws_synchronously()
+    public async Task Execute_marks_job_failed_when_target_method_throws_synchronously()
     {
         var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.ThrowSynchronously))!);
         var journalService = CreateJournalService();
@@ -775,10 +775,10 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
         Assert.That(result.Status.Message, Does.Contain("synchronous failure"));
-        Assert.That(journalService.ReadEntries(result.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry =>
+        Assert.That(await journalService.ReadEntriesAsync(result.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry =>
             entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure")));
 
-        var failedEntry = journalService.ReadEntries(result.JobTaskId).Single(entry => entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure"));
+        var failedEntry = (await journalService.ReadEntriesAsync(result.JobTaskId)).Single(entry => entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure"));
         Assert.That(failedEntry.StackTrace, Is.Not.Null);
         Assert.That(failedEntry.StackTrace, Does.Contain("ThrowSynchronously"));
     }

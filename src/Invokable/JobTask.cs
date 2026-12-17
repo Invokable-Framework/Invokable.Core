@@ -15,9 +15,12 @@ namespace Invokable
         private readonly TaskCompletionSource completionSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Creates a task for a job.</summary>
-        public JobTask(IJob job, DateTime? signalDate = null)
+        /// <param name="job">The job being executed.</param>
+        /// <param name="signalDate">The UTC time at which execution was requested; defaults to now.</param>
+        /// <param name="jobTaskId">The unique identifier of the task; defaults to a new identifier. Used when a persisted task is recreated from a store.</param>
+        public JobTask(IJob job, DateTime? signalDate = null, Guid? jobTaskId = null)
         {
-            JobTaskId = Guid.NewGuid();
+            JobTaskId = jobTaskId ?? Guid.NewGuid();
             Job = job;
             SignalDate = signalDate ?? DateTime.UtcNow;
         }
