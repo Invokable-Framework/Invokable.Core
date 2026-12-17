@@ -44,7 +44,12 @@ public static class ServiceCollectionExtensions
             return jobService;
         });
 
-        services.AddSingleton<IJobTaskService, JobTaskService>();
+        services.AddSingleton<IJobTaskService>(serviceProvider => new JobTaskService(
+            serviceProvider.GetRequiredService<ILogger<JobTaskService>>(),
+            serviceProvider.GetRequiredService<IJobTaskExecutionService>(),
+            serviceProvider.GetService<IInvokableEventPublisher>(),
+            serviceProvider.GetRequiredService<IJobTaskJournalService>(),
+            serviceProvider.GetService<JobTaskCacheOptions>() ?? new JobTaskCacheOptions()));
         services.AddSingleton<IJobTaskExecutionService, JobTaskExecutionService>();
         services.AddSingleton<IJobTaskJournalService, JobTaskJournalService>();
         services.AddSingleton<IJobTargetObjectCacheService, JobTargetObjectCacheService>();

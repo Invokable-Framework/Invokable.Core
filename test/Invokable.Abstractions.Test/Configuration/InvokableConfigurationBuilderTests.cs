@@ -82,6 +82,31 @@ public class InvokableConfigurationBuilderTests
             service.Lifetime == ServiceLifetime.Singleton), Is.True);
     }
 
+    [Test]
+    public void ConfigureJobTaskCache_registers_the_configured_options()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+
+        var result = builder.ConfigureJobTaskCache(options => options.MaxJobTaskCache = 5);
+
+        Assert.That(result, Is.SameAs(builder));
+        var descriptor = services.Single(service => service.ImplementationInstance is JobTaskCacheOptions);
+        Assert.That(((JobTaskCacheOptions)descriptor.ImplementationInstance!).MaxJobTaskCache, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void ConfigureJobTaskCache_defaults_to_unlimited()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+
+        builder.ConfigureJobTaskCache();
+
+        var descriptor = services.Single(service => service.ImplementationInstance is JobTaskCacheOptions);
+        Assert.That(((JobTaskCacheOptions)descriptor.ImplementationInstance!).MaxJobTaskCache, Is.Null);
+    }
+
     private sealed record CustomEvent : IInvokableEvent;
 
     private sealed class TestModule : IInvokableModule

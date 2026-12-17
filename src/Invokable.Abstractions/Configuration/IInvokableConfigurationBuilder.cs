@@ -16,6 +16,11 @@ public interface IInvokableConfigurationBuilder
     /// <returns>The same builder, allowing additional registrations to be chained.</returns>
     IInvokableConfigurationBuilder ConfigureJobs(Action<JobDescriptionCollection> configure);
 
+    /// <summary>Configures the in-memory cache of job tasks.</summary>
+    /// <param name="configure">An optional callback that configures the cache options; without a limit the cache is unlimited.</param>
+    /// <returns>The same builder, allowing additional registrations to be chained.</returns>
+    IInvokableConfigurationBuilder ConfigureJobTaskCache(Action<JobTaskCacheOptions>? configure = null);
+
     /// <summary>Registers a condition that can prevent a job from starting.</summary>
     /// <typeparam name="TExecutionCondition">The condition implementation type.</typeparam>
     /// <returns>The same builder.</returns>

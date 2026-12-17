@@ -1,4 +1,5 @@
 using Invokable.Conditions;
+using Invokable.Configuration;
 using Invokable.Exceptions;
 using Invokable.Observability;
 using Invokable.Pipeline;
@@ -293,6 +294,103 @@ public class JobTaskServiceTests
         await Task.Delay(50);
 
         eventPublisher.Verify(item => item.PublishAsync(It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Queued), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_evicts_the_oldest_finished_tasks_beyond_the_cache_limit()
+    {
+        var job = Mock.Of<IJob>();
+        var journalService = new Mock<IJobTaskJournalService>();
+        var options = new JobTaskCacheOptions { MaxJobTaskCache = 2 };
+
+        var first = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-3), Guid.NewGuid());
+        var second = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-2), Guid.NewGuid());
+        var third = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-1), Guid.NewGuid());
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { first.Object, second.Object, third.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, journalService.Object, options);
+
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+
+        var tasks = service.ReadTasks(job);
+        Assert.That(tasks.Select(item => item.JobTaskId), Is.EqualTo(new[] { second.Object.JobTaskId, third.Object.JobTaskId }));
+        journalService.Verify(item => item.Discard(first.Object.JobTaskId), Times.Once);
+        journalService.Verify(item => item.Discard(second.Object.JobTaskId), Times.Never);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_never_evicts_running_or_pending_tasks_beyond_the_cache_limit()
+    {
+        var job = Mock.Of<IJob>();
+        var journalService = new Mock<IJobTaskJournalService>();
+        var options = new JobTaskCacheOptions { MaxJobTaskCache = 2 };
+
+        var running = new Mock<IJobTask>();
+        running.SetupGet(item => item.Status).Returns(new JobTaskStatus(JobTaskStatusEnum.Running, string.Empty));
+        running.SetupGet(item => item.SignalDate).Returns(DateTime.UtcNow.AddMinutes(-3));
+        running.SetupGet(item => item.JobTaskId).Returns(Guid.NewGuid());
+
+        var oldestFinished = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-2), Guid.NewGuid());
+        var newestFinished = CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-1), Guid.NewGuid());
+
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[] { running.Object, oldestFinished.Object, newestFinished.Object });
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, journalService.Object, options);
+
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+
+        var tasks = service.ReadTasks(job);
+        Assert.That(tasks.Count, Is.EqualTo(2));
+        Assert.That(tasks.Any(item => item.JobTaskId == running.Object.JobTaskId), Is.True);
+        Assert.That(tasks.Any(item => item.JobTaskId == oldestFinished.Object.JobTaskId), Is.False);
+    }
+
+    [Test]
+    public async Task ExecuteAsync_keeps_every_task_when_the_cache_is_unlimited()
+    {
+        var job = Mock.Of<IJob>();
+        var journalService = new Mock<IJobTaskJournalService>();
+
+        var executionService = new Mock<IJobTaskExecutionService>();
+        var queue = new Queue<IJobTask>(new[]
+        {
+            CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-3), Guid.NewGuid()).Object,
+            CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-2), Guid.NewGuid()).Object,
+            CreateFinishedTask(job, DateTime.UtcNow.AddMinutes(-1), Guid.NewGuid()).Object
+        });
+        executionService
+            .Setup(item => item.ExecuteAsync(job, It.IsAny<CancellationToken>(), It.IsAny<IReadOnlyDictionary<string, object?>>()))
+            .ReturnsAsync(() => queue.Dequeue());
+
+        var service = new JobTaskService(Mock.Of<ILogger<JobTaskService>>(), executionService.Object, null, journalService.Object);
+
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+        await service.ExecuteAsync(job);
+
+        Assert.That(service.ReadTasks(job), Has.Count.EqualTo(3));
+        journalService.Verify(item => item.Discard(It.IsAny<Guid>()), Times.Never);
+    }
+
+    private static Mock<IJobTask> CreateFinishedTask(IJob job, DateTime signalDate, Guid jobTaskId)
+    {
+        var task = new Mock<IJobTask>();
+        task.SetupGet(item => item.Status).Returns(new JobTaskStatus(JobTaskStatusEnum.Completed, string.Empty));
+        task.SetupGet(item => item.SignalDate).Returns(signalDate);
+        task.SetupGet(item => item.JobTaskId).Returns(jobTaskId);
+        return task;
     }
 
     private static async Task VerifyQueuedEventPublishedAsync(Mock<IInvokableEventPublisher> eventPublisher, Func<JobExecutionEvent, bool> matches)

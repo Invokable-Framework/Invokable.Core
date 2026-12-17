@@ -20,7 +20,7 @@ public class ServiceCollectionExtensionsTests
         Assert.That(result, Is.SameAs(services));
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobFactory) && descriptor.ImplementationType == typeof(JobFactory)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobService)), Is.True);
-        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskService) && descriptor.ImplementationType == typeof(JobTaskService)), Is.True);
+        Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskService) && descriptor.ImplementationFactory is not null), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTaskExecutionService) && descriptor.ImplementationType == typeof(JobTaskExecutionService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobTargetObjectCacheService) && descriptor.ImplementationType == typeof(JobTargetObjectCacheService)), Is.True);
         Assert.That(services.Any(descriptor => descriptor.ServiceType == typeof(IJobExecutionConditionService) && descriptor.ImplementationType == typeof(JobExecutionConditionService)), Is.True);

@@ -46,6 +46,12 @@ public sealed class JobTaskJournalService : IJobTaskJournalService
         return buffers.TryGetValue(jobTaskId, out var buffer) ? buffer.Snapshot() : Array.Empty<JobTaskJournalEntry>();
     }
 
+    /// <inheritdoc />
+    public void Discard(Guid jobTaskId)
+    {
+        buffers.TryRemove(jobTaskId, out _);
+    }
+
     private async Task PublishJournalEventAsync(IJobTask jobTask, JobTaskJournalEntry entry)
     {
         try

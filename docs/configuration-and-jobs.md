@@ -191,3 +191,16 @@ The timeout measures the execution — from the moment it starts (after queueing
 A timeout requires the target method to accept a `CancellationToken`; the registration fails otherwise. The method must honour the token — asynchronously by passing it on, synchronously by polling — otherwise the execution is recorded as `TimedOut` while its work continues in the background.
 
 Synchronous target methods block one thread-pool thread per running execution. Prefer asynchronous methods for workloads with many concurrent executions.
+
+## Job task cache
+
+Every execution is recorded as a job task and kept in memory. For long-running applications the cache can be limited through the configuration builder:
+
+```csharp
+services.AddInvokable(configure =>
+{
+	configure.ConfigureJobTaskCache(options => options.MaxJobTaskCache = 500);
+});
+```
+
+`MaxJobTaskCache` bounds the total number of job tasks held in memory across all jobs; without a limit the cache is unlimited (the default). When the cache exceeds the limit, the oldest **finished** job tasks are evicted — running and waiting executions are never evicted. The journal buffer of an evicted task is discarded with it, and a task that is no longer cached is no longer resolvable through `IJobTaskService` or the REST API. Durable storage for evicted tasks is a separate concern and not part of Invokable.Core.

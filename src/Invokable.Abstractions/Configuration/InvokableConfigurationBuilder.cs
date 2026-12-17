@@ -43,6 +43,19 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     }
 
     /// <inheritdoc />
+    /// <param name="configure">An optional callback that configures the cache options; without a limit the cache is unlimited.</param>
+    /// <returns>This builder instance.</returns>
+    public IInvokableConfigurationBuilder ConfigureJobTaskCache(Action<JobTaskCacheOptions>? configure = null)
+    {
+        var options = new JobTaskCacheOptions();
+        configure?.Invoke(options);
+
+        services.AddSingleton(options);
+
+        return this;
+    }
+
+    /// <inheritdoc />
     /// <typeparam name="TExecutionCondition">The condition implementation to register.</typeparam>
     /// <returns>This builder instance.</returns>
     public IInvokableConfigurationBuilder AddExecutionCondition<TExecutionCondition>()

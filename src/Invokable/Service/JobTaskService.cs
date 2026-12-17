@@ -1,4 +1,5 @@
-﻿using Invokable.Exceptions;
+﻿using Invokable.Configuration;
+using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Observability;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,8 @@ namespace Invokable.Service
         private readonly ILogger<JobTaskService> logger;
         private readonly IJobTaskExecutionService jobTaskExecutionService;
         private readonly IInvokableEventPublisher? eventPublisher;
+        private readonly IJobTaskJournalService? journalService;
+        private readonly JobTaskCacheOptions jobTaskCacheOptions;
         private readonly object syncRoot = new object();
         private readonly IDictionary<IJob, List<IJobTask>> jobTasks = new Dictionary<IJob, List<IJobTask>>();
 
@@ -25,11 +28,15 @@ namespace Invokable.Service
         /// <param name="logger">The logger used by the service.</param>
         /// <param name="jobTaskExecutionService">The service that performs the actual execution.</param>
         /// <param name="eventPublisher">Optional publisher for the queued event raised when a recorded task waits for its start.</param>
-        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService, IInvokableEventPublisher? eventPublisher = null)
+        /// <param name="journalService">Optional journal service whose cached buffers are discarded together with evicted job tasks.</param>
+        /// <param name="jobTaskCacheOptions">Optional cache options; without a limit the job task cache is unlimited.</param>
+        public JobTaskService(ILogger<JobTaskService> logger, IJobTaskExecutionService jobTaskExecutionService, IInvokableEventPublisher? eventPublisher = null, IJobTaskJournalService? journalService = null, JobTaskCacheOptions? jobTaskCacheOptions = null)
         {
             this.logger = logger;
             this.jobTaskExecutionService = jobTaskExecutionService;
             this.eventPublisher = eventPublisher;
+            this.journalService = journalService;
+            this.jobTaskCacheOptions = jobTaskCacheOptions ?? new JobTaskCacheOptions();
         }
 
         /// <inheritdoc />
@@ -161,7 +168,57 @@ namespace Invokable.Service
                 }
 
                 tasks.Add(jobTask);
+                EvictBeyondCacheLimitLocked();
             }
+        }
+
+        /// <summary>Evicts the oldest finished job tasks while the cache exceeds its configured limit; running and waiting executions are never evicted.</summary>
+        /// <remarks>Must be called while holding <see cref="syncRoot"/>. The journal buffer of an evicted task is discarded with it.</remarks>
+        private void EvictBeyondCacheLimitLocked()
+        {
+            var max = jobTaskCacheOptions.MaxJobTaskCache;
+            if (!max.HasValue)
+            {
+                return;
+            }
+
+            var total = 0;
+            foreach (var tasks in jobTasks.Values)
+            {
+                total += tasks.Count;
+            }
+
+            var remaining = total - max.Value;
+            if (remaining <= 0)
+            {
+                return;
+            }
+
+            var evictable = jobTasks
+                .SelectMany(entry => entry.Value.Select(task => (Job: entry.Key, Task: task)))
+                .Where(entry => IsEvictable(entry.Task.Status.Status))
+                .OrderBy(entry => entry.Task.SignalDate)
+                .ToArray();
+
+            foreach (var entry in evictable)
+            {
+                if (remaining <= 0)
+                {
+                    break;
+                }
+
+                jobTasks[entry.Job].Remove(entry.Task);
+                remaining--;
+                journalService?.Discard(entry.Task.JobTaskId);
+            }
+        }
+
+        /// <summary>Gets a value indicating whether a job task with the supplied status may be evicted from the cache.</summary>
+        /// <param name="status">The status of the job task.</param>
+        /// <returns><see langword="true"/> when the task is finished; running and waiting tasks are never evicted.</returns>
+        private static bool IsEvictable(JobTaskStatusEnum status)
+        {
+            return status is not (JobTaskStatusEnum.Pending or JobTaskStatusEnum.Running);
         }
 
         /// <summary>Publishes the queued event for a recorded job task that is waiting for its start; tasks that already ran synchronously or were skipped emit nothing.</summary>

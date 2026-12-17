@@ -60,6 +60,21 @@ public class JobTaskJournalServiceTests
         Assert.That(service.ReadEntries(Guid.NewGuid()), Is.Empty);
     }
 
+    [Test]
+    public void Discard_removes_the_cached_entries_of_a_job_task()
+    {
+        var job = new Job("job-1", new TestTarget(), typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!);
+        var jobTask = new JobTask(job);
+        var service = CreateService(new CapturingJournalHandler());
+
+        service.Record(jobTask, new JobTaskJournalEntry(DateTime.UtcNow, LogLevel.Information, "cached"));
+        Assert.That(service.ReadEntries(jobTask.JobTaskId), Is.Not.Empty);
+
+        service.Discard(jobTask.JobTaskId);
+
+        Assert.That(service.ReadEntries(jobTask.JobTaskId), Is.Empty);
+    }
+
     private static JobTaskJournalService CreateService(CapturingJournalHandler handler)
     {
         var services = new ServiceCollection();
