@@ -1,7 +1,6 @@
-using Invokable.Exceptions;
 using Invokable.Module;
 
-namespace Invokable;
+namespace Invokable.Exceptions;
 
 public class ExceptionTypeTests
 {

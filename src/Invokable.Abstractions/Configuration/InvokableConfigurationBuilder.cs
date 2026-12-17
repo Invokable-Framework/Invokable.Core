@@ -15,13 +15,24 @@ namespace Invokable.Configuration;
 public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
 {
     private readonly IServiceCollection services;
+    private readonly Dictionary<object, object?> features = new Dictionary<object, object?>();
     private JobDescriptionCollection? jobDescriptionCollection;
+
+    /// <summary>Gets the global feature descriptions attached to the builder.</summary>
+    public IReadOnlyDictionary<object, object?> Features => features;
 
     /// <summary>Creates a configuration builder for the supplied service collection.</summary>
     /// <param name="services">The collection receiving Invokable registrations.</param>
     public InvokableConfigurationBuilder(IServiceCollection services)
     {
         this.services = services;
+    }
+
+    /// <inheritdoc />
+    public IInvokableConfigurationBuilder AddFeature<TFeature>(TFeature feature)
+    {
+        features[typeof(TFeature)] = feature;
+        return this;
     }
 
     /// <inheritdoc />

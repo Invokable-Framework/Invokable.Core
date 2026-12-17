@@ -88,3 +88,5 @@ An extension library is its own repository and references `Invokable.Abstraction
 ```
 
 The folder is not part of the repository; an empty folder source makes restore fall back to nuget.org.
+
+For attaching per-job and application-wide configuration that persists automatically, see [Features](features.md).

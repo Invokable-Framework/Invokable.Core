@@ -1,5 +1,4 @@
-﻿using Invokable;
-using Invokable.Conditions;
+﻿using Invokable.Conditions;
 using Invokable.Configuration;
 using Invokable.Factory;
 using Invokable.Module;
@@ -32,7 +31,8 @@ public static class ServiceCollectionExtensions
             var jobService = new JobService(
                 serviceProvider.GetRequiredService<ILogger<JobService>>(),
                 serviceProvider.GetRequiredService<IJobFactory>(),
-                serviceProvider.GetRequiredService<IJobTaskService>());
+                serviceProvider.GetRequiredService<IJobTaskService>(),
+                serviceProvider.GetService<IJobFeatureStore>());
 
             // Job descriptions registered through ConfigureJobs are materialized into the job service at startup.
             foreach (var jobDescriptionCollection in serviceProvider.GetServices<JobDescriptionCollection>())
@@ -86,6 +86,15 @@ public static class ServiceCollectionExtensions
 
         var builder = new InvokableConfigurationBuilder(services);
         configure?.Invoke(builder);
+
+        services.TryAddSingleton<IJobFeatureService>(serviceProvider => new JobFeatureService(
+            serviceProvider.GetService<IJobFeatureStore>(),
+            serviceProvider.GetService<JobDescriptionCollection>(),
+            serviceProvider.GetService<ILogger<JobFeatureService>>()));
+        services.TryAddSingleton<IGlobalFeatureService>(serviceProvider => new GlobalFeatureService(
+            builder.Features,
+            serviceProvider.GetService<IJobFeatureStore>(),
+            serviceProvider.GetService<ILogger<GlobalFeatureService>>()));
 
         return services;
     }

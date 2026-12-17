@@ -21,6 +21,15 @@ public interface IInvokableConfigurationBuilder
     /// <returns>The same builder, allowing additional registrations to be chained.</returns>
     IInvokableConfigurationBuilder ConfigureJobTaskCache(Action<JobTaskCacheOptions>? configure = null);
 
+    /// <summary>Gets the global feature descriptions attached to the builder; extension libraries hang their application-wide configuration here.</summary>
+    IReadOnlyDictionary<object, object?> Features { get; }
+
+    /// <summary>Attaches a global feature description to the builder; the type of the feature identifies it.</summary>
+    /// <typeparam name="TFeature">The type identifying the feature.</typeparam>
+    /// <param name="feature">The feature description.</param>
+    /// <returns>The same builder, allowing additional registrations to be chained.</returns>
+    IInvokableConfigurationBuilder AddFeature<TFeature>(TFeature feature);
+
     /// <summary>Registers a condition that can prevent a job from starting.</summary>
     /// <typeparam name="TExecutionCondition">The condition implementation type.</typeparam>
     /// <returns>The same builder.</returns>

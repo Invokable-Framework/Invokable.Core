@@ -1,6 +1,7 @@
 ﻿using Invokable.Configuration;
 using Invokable.Exceptions;
 using Invokable.Factory;
+using Invokable.Storages;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
@@ -9,6 +10,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,16 +24,19 @@ public sealed class JobService : IJobService
     private readonly ILogger<JobService> logger;
     private readonly IJobFactory jobFactory;
     private readonly IJobTaskService jobTaskService;
+    private readonly IJobFeatureStore? featureStore;
 
     /// <summary>Creates a job service.</summary>
     /// <param name="logger">The logger used for job-service diagnostics.</param>
     /// <param name="jobFactory">Creates runtime jobs from descriptions.</param>
     /// <param name="jobTaskService">Executes created jobs.</param>
-    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService)
+    /// <param name="featureStore">Optional store persisting the job features of every registered job.</param>
+    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService, IJobFeatureStore? featureStore = null)
     {
         this.logger = logger;
         this.jobFactory = jobFactory;
         this.jobTaskService = jobTaskService;
+        this.featureStore = featureStore;
     }
 
     /// <inheritdoc />
@@ -51,7 +56,34 @@ public sealed class JobService : IJobService
             throw new InvalidOperationException($"A job with the ID '{jobDescription.Id}' already exists.");
         }
 
+        PersistFeatures(jobDescription);
         return job;
+    }
+
+    private void PersistFeatures(JobDescription jobDescription)
+    {
+        if (featureStore is null || jobDescription.Features.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var features = new Dictionary<string, string>();
+            foreach (var pair in jobDescription.Features)
+            {
+                if (pair.Key is Type featureType && pair.Value is not null)
+                {
+                    features[featureType.FullName!] = JsonSerializer.Serialize(pair.Value);
+                }
+            }
+
+            featureStore.ReplaceForJobAsync(jobDescription.Id, features).GetAwaiter().GetResult();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Persisting the features of job '{JobId}' failed.", jobDescription.Id);
+        }
     }
 
     /// <inheritdoc />

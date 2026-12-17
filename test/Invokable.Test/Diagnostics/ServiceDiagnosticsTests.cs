@@ -5,7 +5,7 @@ using Invokable.Service;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
-namespace Invokable;
+namespace Invokable.Diagnostics;
 
 public class ServiceDiagnosticsTests
 {

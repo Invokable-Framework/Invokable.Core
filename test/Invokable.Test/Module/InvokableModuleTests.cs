@@ -1,9 +1,8 @@
 using Invokable.Configuration;
 using Invokable.Exceptions;
-using Invokable.Module;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Invokable;
+namespace Invokable.Module;
 
 public class InvokableModuleTests
 {

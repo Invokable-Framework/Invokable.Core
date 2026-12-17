@@ -5,7 +5,7 @@ using Invokable.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Invokable;
+namespace Invokable.Integration;
 
 public class FeatureIntegrationTests
 {

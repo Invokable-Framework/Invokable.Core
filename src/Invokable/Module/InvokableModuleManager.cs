@@ -1,7 +1,6 @@
 using Invokable.Exceptions;
-using Invokable.Module;
 
-namespace Invokable;
+namespace Invokable.Module;
 
 /// <summary>Validates and exposes explicitly registered modules.</summary>
 public sealed class InvokableModuleManager : IInvokableModuleManager

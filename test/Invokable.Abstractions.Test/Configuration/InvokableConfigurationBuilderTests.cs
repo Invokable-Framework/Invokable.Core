@@ -107,6 +107,29 @@ public class InvokableConfigurationBuilderTests
         Assert.That(((JobTaskCacheOptions)descriptor.ImplementationInstance!).MaxJobTaskCache, Is.Null);
     }
 
+    [Test]
+    public void AddFeature_attaches_the_feature_by_type()
+    {
+        var services = new ServiceCollection();
+        var builder = new InvokableConfigurationBuilder(services);
+        var feature = new TestGlobalFeature(7);
+
+        var result = builder.AddFeature(feature);
+
+        Assert.That(result, Is.SameAs(builder));
+        Assert.That(builder.Features[typeof(TestGlobalFeature)], Is.SameAs(feature));
+    }
+
+    [Test]
+    public void Features_is_empty_by_default()
+    {
+        var builder = new InvokableConfigurationBuilder(new ServiceCollection());
+
+        Assert.That(builder.Features, Is.Empty);
+    }
+
+    public sealed record TestGlobalFeature(int Days);
+
     private sealed record CustomEvent : IInvokableEvent;
 
     private sealed class TestModule : IInvokableModule

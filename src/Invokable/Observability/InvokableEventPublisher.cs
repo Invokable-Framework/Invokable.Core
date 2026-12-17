@@ -1,8 +1,7 @@
-using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Invokable;
+namespace Invokable.Observability;
 
 /// <summary>Publishes typed events to dependency-injection registered handlers.</summary>
 /// <remarks>Handler exceptions are logged and do not escape into the publishing execution.</remarks>

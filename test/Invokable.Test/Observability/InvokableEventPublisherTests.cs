@@ -1,4 +1,3 @@
-using Invokable.Observability;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
