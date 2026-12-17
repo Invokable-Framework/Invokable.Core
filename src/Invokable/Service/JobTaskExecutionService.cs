@@ -527,6 +527,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         var resolvedArguments = new object?[parameters.Length];
         var effectiveArguments = executionContext.JobTask.Arguments;
         var nullabilityContext = new NullabilityInfoContext();
+        JobDescriptionCollection? descriptions = null;
 
         for (var index = 0; index < parameters.Length; index++)
         {
@@ -568,6 +569,14 @@ public class JobTaskExecutionService : IJobTaskExecutionService
                 continue;
             }
 
+            // Feature handles are injected by Invokable itself; the executing job determines the scope of the feature.
+            if (parameterType is { IsGenericType: true } && parameterType.GetGenericTypeDefinition() == typeof(IFeature<>))
+            {
+                descriptions ??= executionContext.ServiceProvider.GetService<JobDescriptionCollection>();
+                resolvedArguments[index] = CreateJobFeature(job, descriptions, parameterType);
+                continue;
+            }
+
             resolvedArguments[index] = executionContext.ServiceProvider.GetService(parameterType);
             if (resolvedArguments[index] is not null)
             {
@@ -581,6 +590,18 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
 
         return resolvedArguments;
+    }
+
+    private static object CreateJobFeature(IJob job, JobDescriptionCollection? descriptions, Type parameterType)
+    {
+        var featureType = parameterType.GetGenericArguments()[0];
+        var featureValue = descriptions?.Find(job.Id) is { } description
+            && description.Features.TryGetValue(featureType, out var stored)
+            && featureType.IsInstanceOfType(stored)
+            ? stored
+            : null;
+
+        return Activator.CreateInstance(typeof(InjectableFeature<>).MakeGenericType(featureType), featureValue)!;
     }
 
     private static bool IsNullableParameter(ParameterInfo parameter, Type parameterType, NullabilityInfoContext nullabilityContext)

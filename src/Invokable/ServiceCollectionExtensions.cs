@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 public static class ServiceCollectionExtensions
@@ -87,13 +88,14 @@ public static class ServiceCollectionExtensions
         var builder = new InvokableConfigurationBuilder(services);
         configure?.Invoke(builder);
 
-        services.TryAddSingleton<IJobFeatureService>(serviceProvider => new JobFeatureService(
-            serviceProvider.GetService<IJobFeatureStore>(),
-            serviceProvider.GetService<JobDescriptionCollection>(),
+        services.AddSingleton<JobFeatureServiceFactory>();
+        services.AddSingleton<GlobalFeatureServiceFactory>();
+        services.TryAddSingleton<IReadOnlyDictionary<object, object?>>(builder.Features);
+        services.TryAddSingleton<IJobFeatureService>(serviceProvider => serviceProvider.GetRequiredService<JobFeatureServiceFactory>().CreateService(
+            serviceProvider.GetServices<JobDescriptionCollection>().SelectMany(collection => collection.ReadAll()).ToArray(),
             serviceProvider.GetService<ILogger<JobFeatureService>>()));
-        services.TryAddSingleton<IGlobalFeatureService>(serviceProvider => new GlobalFeatureService(
-            builder.Features,
-            serviceProvider.GetService<IJobFeatureStore>(),
+        services.TryAddSingleton<IGlobalFeatureService>(serviceProvider => serviceProvider.GetRequiredService<GlobalFeatureServiceFactory>().CreateService(
+            serviceProvider.GetRequiredService<IReadOnlyDictionary<object, object?>>(),
             serviceProvider.GetService<ILogger<GlobalFeatureService>>()));
 
         return services;

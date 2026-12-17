@@ -87,7 +87,10 @@ themselves do not appear on the job.
 
 The feature services return the configuration everywhere — including places
 that cannot reach the registry of an extension, such as scoped services or the
-REST API:
+REST API. The services keep the features in memory: job-scoped features come
+from the job descriptions, global features from the attachments of the
+configuration builder. The synchronous variants serve synchronous target
+methods that cannot await:
 
 ```csharp
 public sealed class ReportingService
@@ -99,17 +102,62 @@ public sealed class ReportingService
 		this.jobFeatures = jobFeatures;
 	}
 
-	public Task<RetryOptions?> GetRetryOptions(string jobId)
+	public RetryOptions? GetRetryOptions(string jobId)
 	{
-		return jobFeatures.GetFeatureAsync<RetryOptions>(jobId);
+		return jobFeatures.GetFeature<RetryOptions>(jobId);
 	}
 }
 ```
 
-`IJobFeatureService` reads job-scoped features by job identifier.
-`IGlobalFeatureService` reads the global features of the application. Both
-serve the attached configuration directly — and the persisted configuration
-when a storage is enabled.
+`IJobFeatureService` reads job-scoped features by job identifier
+(`GetFeatureAsync` / `GetFeature`). `IGlobalFeatureService` reads the global
+features of the application (`GetFeatureAsync` / `GetFeature`).
+
+## Feature handles
+
+Inside a job, a feature is available as an injected handle — no service
+locator, no job identifier, no async requirement:
+
+```csharp
+public sealed class ReportWorker
+{
+	public void Generate(IFeature<RetryOptions> retry, IJobExecutionContext context)
+	{
+		context.Logger.LogInformation("Retry attempts: {Attempts}", retry.Feature?.MaxAttempts);
+	}
+}
+```
+
+The parameter resolver recognizes `IFeature<TFeature>` and builds the handle
+itself; the value is read eagerly from the in-memory job description at
+injection time. The handle is always resolvable — `Feature` is
+`default` when the job has no such feature attached.
+
+Constructor injection works the same way, with the global scope: the target
+constructor has no job context, so it receives the global features of the
+configuration builder.
+
+```csharp
+public sealed class CleanupService
+{
+	public CleanupService(IFeature<RetentionOptions> retention)
+	{
+		// retention.Feature carries the global retention configuration.
+	}
+}
+```
+
+`IFeature<TFeature>` is a marker — it is deliberately not registered in
+dependency injection. Only Invokable injects it, and the injection point
+determines the scope:
+
+| Injection point | Scope | Source |
+|---|---|---|
+| Target-method parameter | Job-scoped | The feature attached to the job description |
+| Target constructor | Global | The features attached to the configuration builder |
+
+Targets whose constructors declare no `IFeature<TFeature>` parameter are
+created exactly as before.
 
 ## Persistence
 
@@ -134,8 +182,8 @@ services.AddInvokable(builder =>
   configured jobs, at `Add` for runtime-registered jobs — and re-written on
   every registration of the same job identifier.
 - Global features are written at startup, after the schema is migrated.
-- After a restart the features are restored from the database, and the feature
-  factories run again over the restored configuration.
+- After a restart the code attaches the features again — the code is the
+  source of truth, and the write-through refreshes the durable archive.
 
 ## Conventions
 
@@ -145,5 +193,8 @@ services.AddInvokable(builder =>
 - Feature options must be JSON-serializable.
 - Global features are attached before `UseStorage` — the storage captures the
   features of the builder at that point.
+- `IFeature<TFeature>` is a marker and deliberately not registered in
+  dependency injection; Invokable injects the handles itself — job-scoped for
+  target-method parameters, global for target constructors.
 - Runtime changes of features (a set/remove API on the feature services) are a
   planned extension of this round.

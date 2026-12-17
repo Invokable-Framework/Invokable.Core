@@ -1,12 +1,7 @@
 using Invokable.Configuration;
-using Invokable.Storages;
-using Invokable.Storages.Records;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using NUnit.Framework;
 using System;
-using System.Collections.Generic;
-using System.Threading;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Invokable.Service;
@@ -14,42 +9,12 @@ namespace Invokable.Service;
 public class JobFeatureServiceTests
 {
     [Test]
-    public async Task GetFeatureAsync_deserializes_the_persisted_feature_from_the_store()
-    {
-        var jobId = Guid.NewGuid().ToString();
-        var store = new Mock<IJobFeatureStore>();
-        store
-            .Setup(item => item.ReadForJobAsync(jobId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Dictionary<string, string> { [typeof(TestJobFeature).FullName!] = """{"MaxAttempts":5}""" });
-        var service = new JobFeatureService(store.Object);
-
-        var feature = await service.GetFeatureAsync<TestJobFeature>(jobId);
-
-        Assert.That(feature, Is.Not.Null);
-        Assert.That(feature!.MaxAttempts, Is.EqualTo(5));
-    }
-
-    [Test]
-    public async Task GetFeatureAsync_returns_null_when_the_store_has_no_feature()
-    {
-        var store = new Mock<IJobFeatureStore>();
-        store
-            .Setup(item => item.ReadForJobAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Dictionary<string, string>());
-        var service = new JobFeatureService(store.Object);
-
-        var feature = await service.GetFeatureAsync<TestJobFeature>("job-1");
-
-        Assert.That(feature, Is.Null);
-    }
-
-    [Test]
-    public async Task GetFeatureAsync_falls_back_to_the_attached_feature_of_the_description_without_a_store()
+    public async Task GetFeatureAsync_reads_the_attached_feature_of_the_description()
     {
         var collection = new JobDescriptionCollection();
         var builder = collection.Add((Func<string, string>)(message => message));
         builder.Id("job-1").AddFeature(new TestJobFeature(3));
-        var service = new JobFeatureService(descriptions: collection);
+        var service = new JobFeatureService(descriptions: collection.ReadAll().ToArray());
 
         var feature = await service.GetFeatureAsync<TestJobFeature>("job-1");
 
@@ -58,12 +23,52 @@ public class JobFeatureServiceTests
     }
 
     [Test]
+    public async Task GetFeatureAsync_reads_the_feature_from_any_supplied_description()
+    {
+        var first = new JobDescriptionCollection();
+        var firstBuilder = first.Add((Func<string, string>)(message => message));
+        firstBuilder.Id("job-1");
+        var second = new JobDescriptionCollection();
+        var secondBuilder = second.Add((Func<string, string>)(message => message));
+        secondBuilder.Id("job-2").AddFeature(new TestJobFeature(4));
+        var service = new JobFeatureService(descriptions: first.ReadAll().Concat(second.ReadAll()).ToArray());
+
+        var feature = await service.GetFeatureAsync<TestJobFeature>("job-2");
+
+        Assert.That(feature, Is.Not.Null);
+        Assert.That(feature!.MaxAttempts, Is.EqualTo(4));
+    }
+
+    [Test]
+    public async Task GetFeatureAsync_returns_null_when_no_description_is_registered()
+    {
+        var service = new JobFeatureService();
+
+        var feature = await service.GetFeatureAsync<TestJobFeature>("job-1");
+
+        Assert.That(feature, Is.Null);
+    }
+
+    [Test]
+    public async Task GetFeatureAsync_returns_null_when_the_description_has_no_feature()
+    {
+        var collection = new JobDescriptionCollection();
+        var builder = collection.Add((Func<string, string>)(message => message));
+        builder.Id("job-1");
+        var service = new JobFeatureService(descriptions: collection.ReadAll().ToArray());
+
+        var feature = await service.GetFeatureAsync<TestJobFeature>("job-1");
+
+        Assert.That(feature, Is.Null);
+    }
+
+    [Test]
     public void GetFeature_returns_the_attached_feature_of_the_description_synchronously()
     {
         var collection = new JobDescriptionCollection();
         var builder = collection.Add((Func<string, string>)(message => message));
         builder.Id("job-1").AddFeature(new TestJobFeature(3));
-        var service = new JobFeatureService(descriptions: collection);
+        var service = new JobFeatureService(descriptions: collection.ReadAll().ToArray());
 
         var feature = service.GetFeature<TestJobFeature>("job-1");
 

@@ -1,22 +1,29 @@
 using Invokable.Configuration;
 using Invokable.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
+using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Reflection;
 
 namespace Invokable.Service;
 
 /// <summary>Creates and caches target objects according to each job's configured lifetime.</summary>
-/// <remarks>Explicit target objects are returned unchanged and remain owned by the caller.</remarks>
+/// <remarks>Explicit target objects are returned unchanged and remain owned by the caller. Constructor parameters typed as <see cref="IFeature{TFeature}"/> are injected by Invokable itself with the global feature value of the configuration builder.</remarks>
 public sealed class JobTargetObjectCacheService : IJobTargetObjectCacheService, IDisposable
 {
     private readonly ConcurrentDictionary<string, Lazy<object>> singletonInstances = new();
+    private readonly ConcurrentDictionary<Type, ConstructorInfo?> featureConstructors = new();
     private readonly IServiceProvider rootServiceProvider;
+    private readonly IReadOnlyDictionary<object, object?> globalFeatures;
 
     /// <summary>Creates a target-object cache.</summary>
     /// <param name="rootServiceProvider">The root provider used for singleton target creation.</param>
-    public JobTargetObjectCacheService(IServiceProvider rootServiceProvider)
+    /// <param name="globalFeatures">The live feature dictionary of the configuration builder serving global feature values to constructor injection.</param>
+    public JobTargetObjectCacheService(IServiceProvider rootServiceProvider, IReadOnlyDictionary<object, object?>? globalFeatures = null)
     {
         this.rootServiceProvider = rootServiceProvider ?? throw new ArgumentNullException(nameof(rootServiceProvider));
+        this.globalFeatures = globalFeatures ?? new Dictionary<object, object?>();
     }
 
     /// <inheritdoc />
@@ -72,7 +79,7 @@ public sealed class JobTargetObjectCacheService : IJobTargetObjectCacheService, 
         singletonInstances.Clear();
     }
 
-    private static object CreateTargetObject(IJob job, IServiceProvider serviceProvider)
+    private object CreateTargetObject(IJob job, IServiceProvider serviceProvider)
     {
         var targetType = job.TargetMethod.DeclaringType;
         if (targetType is null || targetType.IsInterface || targetType.IsAbstract)
@@ -83,12 +90,80 @@ public sealed class JobTargetObjectCacheService : IJobTargetObjectCacheService, 
 
         try
         {
-            return ActivatorUtilities.CreateInstance(serviceProvider, targetType);
+            var featureConstructor = featureConstructors.GetOrAdd(targetType, GetFeatureConstructor);
+            if (featureConstructor is null)
+            {
+                return ActivatorUtilities.CreateInstance(serviceProvider, targetType);
+            }
+
+            var featureArguments = new List<object>();
+            foreach (var parameter in featureConstructor.GetParameters())
+            {
+                if (IsFeatureParameter(parameter.ParameterType))
+                {
+                    featureArguments.Add(CreateGlobalFeature(parameter.ParameterType));
+                }
+            }
+
+            return ActivatorUtilities.CreateInstance(serviceProvider, targetType, featureArguments.ToArray());
         }
         catch (Exception exception)
         {
             throw new TargetObjectCreationException(targetType, job.Name, exception);
         }
+    }
+
+    private static ConstructorInfo? GetFeatureConstructor(Type targetType)
+    {
+        ConstructorInfo? best = null;
+        foreach (var constructor in targetType.GetConstructors())
+        {
+            if (!HasFeatureParameter(constructor))
+            {
+                continue;
+            }
+
+            if (constructor.GetCustomAttribute<ActivatorUtilitiesConstructorAttribute>() is not null)
+            {
+                return constructor;
+            }
+
+            if (best is null || constructor.GetParameters().Length > best.GetParameters().Length)
+            {
+                best = constructor;
+            }
+        }
+
+        return best;
+    }
+
+    private static bool HasFeatureParameter(ConstructorInfo constructor)
+    {
+        foreach (var parameter in constructor.GetParameters())
+        {
+            if (IsFeatureParameter(parameter.ParameterType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsFeatureParameter(Type parameterType)
+    {
+        return parameterType is { IsGenericType: true }
+            && parameterType.GetGenericTypeDefinition() == typeof(IFeature<>);
+    }
+
+    private object CreateGlobalFeature(Type parameterType)
+    {
+        var featureType = parameterType.GetGenericArguments()[0];
+        var featureValue = globalFeatures.TryGetValue(featureType, out var stored) && featureType.IsInstanceOfType(stored)
+            ? stored
+            : null;
+
+        return Activator.CreateInstance(typeof(InjectableFeature<>).MakeGenericType(featureType), featureValue)!;
     }
 
     private static void DisposeTargetObject(object targetObject)

@@ -2,6 +2,7 @@ using Invokable.Configuration;
 using Invokable.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using System.Collections.Generic;
 
 namespace Invokable.Service;
 
@@ -93,6 +94,33 @@ public class JobTargetObjectCacheServiceTests
         cache.ReleaseTargetObject(job, secondTarget);
     }
 
+    [Test]
+    public void GetTargetObject_injects_the_global_feature_into_the_constructor()
+    {
+        var options = new CacheFeatureOptions(7);
+        var globalFeatures = new Dictionary<object, object?> { [typeof(CacheFeatureOptions)] = options };
+        var job = CreateJob<FeatureConstructorTarget>(null, TargetObjectLifetime.Scoped, nameof(FeatureConstructorTarget.GetFeature));
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>(), globalFeatures);
+
+        var target = (FeatureConstructorTarget)cache.GetTargetObject(job, Mock.Of<IServiceProvider>())!;
+
+        Assert.That(target.Feature.Feature, Is.SameAs(options));
+        cache.ReleaseTargetObject(job, target);
+    }
+
+    [Test]
+    public void GetTargetObject_creates_the_target_with_an_empty_feature_when_no_global_feature_is_attached()
+    {
+        var job = CreateJob<FeatureConstructorTarget>(null, TargetObjectLifetime.Scoped, nameof(FeatureConstructorTarget.GetFeature));
+        using var cache = new JobTargetObjectCacheService(Mock.Of<IServiceProvider>());
+
+        var target = (FeatureConstructorTarget)cache.GetTargetObject(job, Mock.Of<IServiceProvider>())!;
+
+        Assert.That(target.Feature, Is.Not.Null);
+        Assert.That(target.Feature.Feature, Is.Null);
+        cache.ReleaseTargetObject(job, target);
+    }
+
     private static Job CreateJob<TTarget>(object? targetObject, TargetObjectLifetime lifetime, string methodName)
     {
         return new Job(
@@ -148,6 +176,20 @@ public class JobTargetObjectCacheServiceTests
 
         public TestDependency GetDependency() => Dependency;
     }
+
+    private sealed class FeatureConstructorTarget
+    {
+        public FeatureConstructorTarget(IFeature<CacheFeatureOptions> feature)
+        {
+            Feature = feature;
+        }
+
+        public IFeature<CacheFeatureOptions> Feature { get; }
+
+        public IFeature<CacheFeatureOptions> GetFeature() => Feature;
+    }
+
+    private sealed record CacheFeatureOptions(int Days);
 
     private sealed record TestDependency(string Value);
 

@@ -240,6 +240,58 @@ public class JobTaskExecutionServiceTests
     }
 
     [Test]
+    public void Execute_injects_the_job_feature_into_the_target_method()
+    {
+        var target = new TestTarget();
+        var collection = new JobDescriptionCollection();
+        var builder = collection.Add((Func<string, string>)(message => message));
+        builder.Id("job-1").AddFeature(new FeatureOptions(5));
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithFeature))!);
+        var scope = new Mock<IServiceScope>();
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+        var serviceProvider = new Mock<IServiceProvider>();
+        serviceProvider
+            .Setup(item => item.GetService(typeof(JobDescriptionCollection)))
+            .Returns(collection);
+        scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
+        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+        var service = CreateService(scopeFactory.Object);
+
+        var result = (JobTask)service.Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(result.Result, Is.EqualTo("feature-5"));
+        Assert.That(target.Feature, Is.Not.Null);
+        Assert.That(target.Feature!.Feature!.MaxAttempts, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void Execute_injects_an_empty_feature_when_the_job_has_no_feature()
+    {
+        var target = new TestTarget();
+        var collection = new JobDescriptionCollection();
+        var builder = collection.Add((Func<string, string>)(message => message));
+        builder.Id("job-1");
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithFeature))!);
+        var scope = new Mock<IServiceScope>();
+        var scopeFactory = new Mock<IServiceScopeFactory>();
+        var serviceProvider = new Mock<IServiceProvider>();
+        serviceProvider
+            .Setup(item => item.GetService(typeof(JobDescriptionCollection)))
+            .Returns(collection);
+        scope.SetupGet(item => item.ServiceProvider).Returns(serviceProvider.Object);
+        scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
+        var service = CreateService(scopeFactory.Object);
+
+        var result = (JobTask)service.Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(result.Result, Is.EqualTo("feature-none"));
+        Assert.That(target.Feature, Is.Not.Null);
+        Assert.That(target.Feature!.Feature, Is.Null);
+    }
+
+    [Test]
     public async Task ExecuteAsync_returns_cancelled_task_when_cancellation_is_requested_before_execution()
     {
         using var cancellationSource = new CancellationTokenSource();
@@ -1021,6 +1073,15 @@ public class JobTaskExecutionServiceTests
 
         public string RunWithTwoParameters(string greeting, int count) => $"{greeting}-{count}";
 
+        public IFeature<FeatureOptions>? Feature { get; private set; }
+
+        public string RunWithFeature(IFeature<FeatureOptions> feature)
+        {
+            WasCalled = true;
+            Feature = feature;
+            return feature.Feature is { } options ? $"feature-{options.MaxAttempts}" : "feature-none";
+        }
+
         public void RequiresMissingDependency(IMissingDependency dependency)
         {
             WasCalled = true;
@@ -1060,4 +1121,6 @@ public class JobTaskExecutionServiceTests
 
         public ValueTask DisposeAsync() => ValueTask.FromException(new InvalidOperationException("disposal failure"));
     }
+
+    private sealed record FeatureOptions(int MaxAttempts);
 }

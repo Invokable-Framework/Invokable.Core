@@ -40,9 +40,125 @@ public class FeatureIntegrationTests
         Assert.That(registry.ObservedByMiddleware("report"), Is.True);
     }
 
+    [Test]
+    public async Task Feature_handle_receives_the_job_feature_in_the_target_method()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(TestLogger<>));
+        services.AddSingleton<RetryRegistry>();
+
+        services.AddInvokable(builder =>
+        {
+            builder.ConfigureJobs(jobs =>
+            {
+                jobs.Add<RetryingWorker>(worker => worker.RunAsync)
+                    .Id("handle-report")
+                    .Retry(3);
+            });
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<RetryRegistry>();
+        var jobService = provider.GetRequiredService<IJobService>();
+
+        var jobTask = await jobService.ExecuteAsync(jobService.Read("handle-report"));
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(registry.ObservedFeatureAttempts, Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task Constructor_injection_receives_the_global_feature()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(TestLogger<>));
+        services.AddSingleton<RetryRegistry>();
+
+        services.AddInvokable(builder =>
+        {
+            builder.AddFeature(new RetryOptions(9));
+            builder.ConfigureJobs(jobs =>
+            {
+                jobs.Add<GlobalWorker>(worker => worker.RunAsync).Id("global-report");
+            });
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<RetryRegistry>();
+        var jobService = provider.GetRequiredService<IJobService>();
+
+        var jobTask = await jobService.ExecuteAsync(jobService.Read("global-report"));
+        await jobTask.Task;
+
+        Assert.That(jobTask.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
+        Assert.That(registry.ObservedGlobalAttempts, Is.EqualTo(9));
+    }
+
+    [Test]
+    public void AddInvokable_registers_the_globals_dictionary_for_constructor_injection()
+    {
+        var services = new ServiceCollection();
+        services.AddInvokable(builder => builder.AddFeature(new RetryOptions(9)));
+        using var provider = services.BuildServiceProvider();
+
+        var dict = provider.GetService<IReadOnlyDictionary<object, object?>>();
+        Assert.That(dict, Is.Not.Null, "1: the globals dictionary is registered in DI");
+        Assert.That(dict!.ContainsKey(typeof(RetryOptions)), Is.True, "2: the feature is attached to the live dictionary");
+
+        var cache = provider.GetRequiredService<IJobTargetObjectCacheService>();
+        var method = typeof(ProbeTarget).GetMethod(nameof(ProbeTarget.Run))!;
+        var job = new Job("probe", null, method, TargetObjectLifetime.Scoped);
+        var target = (ProbeTarget)cache.GetTargetObject(job, provider)!;
+
+        Assert.That(target.Retry.Feature, Is.Not.Null, "3: the constructor-injected handle carries the global value");
+    }
+
+    private sealed class ProbeTarget
+    {
+        public ProbeTarget(IFeature<RetryOptions> retry)
+        {
+            Retry = retry;
+        }
+
+        public IFeature<RetryOptions> Retry { get; }
+
+        public void Run()
+        {
+        }
+    }
+
     private sealed class Worker
     {
         public Task RunAsync() => Task.CompletedTask;
+    }
+
+    private sealed class GlobalWorker
+    {
+        public GlobalWorker(IFeature<RetryOptions> retry, RetryRegistry registry)
+        {
+            Retry = retry;
+            this.registry = registry;
+        }
+
+        private readonly RetryRegistry registry;
+
+        private IFeature<RetryOptions> Retry { get; }
+
+        public Task RunAsync()
+        {
+            registry.ObserveGlobal(Retry.Feature?.MaxAttempts ?? 0);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RetryingWorker(RetryRegistry registry)
+    {
+        public Task RunAsync(IFeature<RetryOptions> retry)
+        {
+            registry.ObserveFeature(retry.Feature?.MaxAttempts ?? 0);
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class RetryFeatureFactory : JobFeatureFactory<RetryOptions>
@@ -85,6 +201,14 @@ public class FeatureIntegrationTests
         public void Register(string jobId, RetryOptions retryOptions) => options[jobId] = retryOptions;
 
         public void MarkObserved(string jobId) => observed.Add(jobId);
+
+        public void ObserveFeature(int attempts) => ObservedFeatureAttempts = attempts;
+
+        public int ObservedFeatureAttempts { get; private set; } = -1;
+
+        public void ObserveGlobal(int attempts) => ObservedGlobalAttempts = attempts;
+
+        public int ObservedGlobalAttempts { get; private set; } = -1;
 
         public int AppliedAttempts(string jobId) => options.TryGetValue(jobId, out var value) ? value.MaxAttempts : 0;
 
