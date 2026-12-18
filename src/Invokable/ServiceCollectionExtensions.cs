@@ -33,7 +33,8 @@ public static class ServiceCollectionExtensions
                 serviceProvider.GetRequiredService<ILogger<JobService>>(),
                 serviceProvider.GetRequiredService<IJobFactory>(),
                 serviceProvider.GetRequiredService<IJobTaskService>(),
-                serviceProvider.GetService<IJobFeatureStore>());
+                serviceProvider.GetService<IJobFeatureStore>(),
+                serviceProvider.GetService<IJobDefinitionStore>());
 
             // Job descriptions registered through ConfigureJobs are materialized into the job service at startup.
             foreach (var jobDescriptionCollection in serviceProvider.GetServices<JobDescriptionCollection>())

@@ -2,6 +2,7 @@
 using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Storages;
+using Invokable.Storages.Records;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
@@ -25,18 +26,21 @@ public sealed class JobService : IJobService
     private readonly IJobFactory jobFactory;
     private readonly IJobTaskService jobTaskService;
     private readonly IJobFeatureStore? featureStore;
+    private readonly IJobDefinitionStore? definitionStore;
 
     /// <summary>Creates a job service.</summary>
     /// <param name="logger">The logger used for job-service diagnostics.</param>
     /// <param name="jobFactory">Creates runtime jobs from descriptions.</param>
     /// <param name="jobTaskService">Executes created jobs.</param>
     /// <param name="featureStore">Optional store persisting the job features of every registered job.</param>
-    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService, IJobFeatureStore? featureStore = null)
+    /// <param name="definitionStore">Optional store persisting the operational definition state of every registered job.</param>
+    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService, IJobFeatureStore? featureStore = null, IJobDefinitionStore? definitionStore = null)
     {
         this.logger = logger;
         this.jobFactory = jobFactory;
         this.jobTaskService = jobTaskService;
         this.featureStore = featureStore;
+        this.definitionStore = definitionStore;
     }
 
     /// <inheritdoc />
@@ -149,7 +153,51 @@ public sealed class JobService : IJobService
 
         runtimeJob.Enabled = enabled;
         logger.LogInformation("The job {JobId} is now {State}.", jobId, enabled ? "enabled" : "disabled");
+        PersistDefinition(runtimeJob);
         return runtimeJob;
+    }
+
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="name">The new display name of the job.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable state.</returns>
+    public IJob? Rename(string jobId, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (!_jobs.TryGetValue(jobId, out var job))
+        {
+            return null;
+        }
+
+        if (job is not Job runtimeJob)
+        {
+            logger.LogWarning("The job {JobId} does not expose a mutable name.", jobId);
+            return null;
+        }
+
+        runtimeJob.Name = name;
+        logger.LogInformation("The job {JobId} is now named {Name}.", jobId, name);
+        PersistDefinition(runtimeJob);
+        return runtimeJob;
+    }
+
+    /// <summary>Persists the operational definition state of a job; a failing store does not fail the operation.</summary>
+    private void PersistDefinition(Job job)
+    {
+        if (definitionStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            definitionStore.UpsertAsync(new JobDefinitionRecord(job.Id, job.Name, job.Enabled)).GetAwaiter().GetResult();
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Persisting the definition state of the job {JobId} failed.", job.Id);
+        }
     }
 
     /// <inheritdoc />

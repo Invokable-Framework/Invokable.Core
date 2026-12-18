@@ -153,7 +153,7 @@ A timeout requires the target method to accept a `CancellationToken`; the regist
 
 Synchronous target methods block one thread-pool thread per running execution. Prefer asynchronous methods for workloads with many concurrent executions.
 
-## Job task cache## Activation
+## Activation
 
 A job is enabled by default. `Disabled` switches the job off: every execution is skipped and recorded with the `Skipped` status and a message that names the disabled state. `Enabled` switches it back on — the methods chain fluently with the rest of the configuration:
 
@@ -163,6 +163,16 @@ description.Id("maintenance")
 ```
 
 The flag belongs to the job configuration and is evaluated natively by the execution engine — before queueing, concurrency limits, and execution conditions. Conditions and middleware are not evaluated for a disabled job. Every trigger produces the same visible outcome: a manual execution from the dashboard or the REST API records a `Skipped` job task instead of running or silently disappearing.
+
+The display name and the enabled state are editable at runtime — through the options dialog of the dashboard and through the REST API. The `Name` builder sets the display name at registration; `Id` carries the name along while it was not explicitly customized:
+
+```csharp
+description.Id("maintenance")
+	.Name("Nightly maintenance")
+	.Disabled();
+```
+
+With [Invokable.Storages](../../Invokable.Storages/README.md) enabled, every rename and every switch is written through to the `JobDefinitions` table. Loading the stored state is a planned extension — a restart currently re-applies the configuration of the code.
 
 ## Job task cache
 

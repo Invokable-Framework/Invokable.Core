@@ -44,6 +44,10 @@ public interface IJobDescriptionBuilder
     /// <summary>Marks the job as disabled; every execution of the job is skipped until it is enabled again.</summary>
     /// <returns>The same builder instance.</returns>
     IJobDescriptionBuilder Disabled();
+    /// <summary>Sets the display name of the job used in logs, events, and the web interfaces.</summary>
+    /// <param name="name">The non-empty display name of the job.</param>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder Name(string name);
 
     /// <summary>Stores a feature description in the job description; extension libraries use this to persist their configuration.</summary>
     /// <typeparam name="TFeature">The type identifying the feature.</typeparam>

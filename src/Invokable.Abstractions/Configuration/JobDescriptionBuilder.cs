@@ -19,7 +19,15 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
     /// <returns>This builder instance.</returns>
     public IJobDescriptionBuilder Id(string Id)
     {
+        var previousId = jobDescription.Id;
         jobDescription.Id = Id;
+
+        // The display name follows the identifier while it was not explicitly customized.
+        if (jobDescription.Name == previousId)
+        {
+            jobDescription.Name = Id;
+        }
+
         return this;
     }
 
@@ -118,6 +126,16 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
     public IJobDescriptionBuilder Disabled()
     {
         jobDescription.Enabled = false;
+        return this;
+    }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    public IJobDescriptionBuilder Name(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        jobDescription.Name = name;
         return this;
     }
 

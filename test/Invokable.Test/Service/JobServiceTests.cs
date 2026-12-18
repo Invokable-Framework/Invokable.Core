@@ -1,6 +1,9 @@
 using Invokable.Configuration;
 using Invokable.Exceptions;
 using Invokable.Factory;
+using Microsoft.Extensions.Logging;using Invokable.Factory;
+using Invokable.Storages;
+using Invokable.Storages.Records;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System;
@@ -219,6 +222,62 @@ public class JobServiceTests
         var service = CreateService(new Mock<IJobFactory>());
 
         Assert.That(service.Remove("unknown"), Is.False);
+    }
+
+    [Test]
+    public void Rename_changes_the_display_name_and_persists_the_definition()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var definitionStore = new Mock<IJobDefinitionStore>();
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>(), definitionStore: definitionStore.Object);
+        service.Add(new JobDescription("job-1", null, method));
+
+        var renamed = service.Rename("job-1", "Renamed job");
+
+        Assert.That(renamed, Is.Not.Null);
+        Assert.That(renamed!.Name, Is.EqualTo("Renamed job"));
+        definitionStore.Verify(item => item.UpsertAsync(
+            It.Is<JobDefinitionRecord>(record => record.JobId == "job-1" && record.Name == "Renamed job" && record.Enabled),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void Rename_of_an_unknown_job_returns_null()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.That(service.Rename("unknown", "Name"), Is.Null);
+    }
+
+    [Test]
+    public void Rename_rejects_an_empty_name()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());
+        service.Add(new JobDescription("job-1", null, method));
+
+        Assert.That(() => service.Rename("job-1", "  "), Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
+    public void SetEnabled_persists_the_definition()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var definitionStore = new Mock<IJobDefinitionStore>();
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>(), definitionStore: definitionStore.Object);
+        service.Add(new JobDescription("job-1", null, method));
+
+        service.SetEnabled("job-1", false);
+
+        definitionStore.Verify(item => item.UpsertAsync(
+            It.Is<JobDefinitionRecord>(record => record.JobId == "job-1" && record.Name == "job-1" && !record.Enabled),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static JobService CreateService(Mock<IJobFactory> factory)
