@@ -97,6 +97,24 @@ public class JobTaskExecutionServiceTests
             It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Skipped && executionEvent.Message == "blocked" && executionEvent.Context != null),
             It.IsAny<CancellationToken>()), Times.Once);
     }
+    [Test]
+    public void Execute_skips_a_disabled_job_without_evaluating_conditions()
+    {
+        var target = new TestTarget();
+        var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!) { Enabled = false };
+        var executionConditionService = new Mock<IJobExecutionConditionService>();
+        executionConditionService
+            .Setup(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ExecutionConditionResult(ExecutionConditionStatus.Ready, "ready"));
+        var service = CreateService(executionConditionServiceOverride: executionConditionService.Object);
+
+        var result = (JobTask)service.Execute(job);
+
+        Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Skipped));
+        Assert.That(result.Status.Message, Does.Contain("disabled"));
+        Assert.That(target.WasCalled, Is.False);
+        executionConditionService.Verify(item => item.CheckExecutionConditionsAsync(It.IsAny<IJobExecutionContext>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 
     [Test]
     public async Task ExecuteAsync_uses_async_conditions_and_pipeline()

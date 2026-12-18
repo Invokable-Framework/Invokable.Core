@@ -36,6 +36,9 @@ namespace Invokable
         /// <summary>Gets the maximum duration of an execution; <see langword="null"/> means unlimited.</summary>
         TimeSpan? Timeout { get; }
 
+        /// <summary>Gets whether the job accepts executions; a disabled job skips every execution until it is enabled again.</summary>
+        bool Enabled { get; }
+
         /// <summary>Gets the kind of logger the job uses; the default logs only into the journal of the job task.</summary>
         Configuration.JobLoggerKind LoggerKind { get; }
 

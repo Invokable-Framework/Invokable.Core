@@ -50,6 +50,12 @@ public interface IJobService
     /// <returns><see langword="true"/> when the job was registered and has been removed.</returns>
     /// <remarks>Removing a job does not dispose a cached singleton target object; the target-object cache retains ownership until it is disposed.</remarks>
     bool Remove(string jobId);
+    /// <summary>Sets whether a job accepts executions; a disabled job skips every execution until it is enabled again.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="enabled">Whether the job accepts executions.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable enabled state.</returns>
+    /// <remarks>The change applies to the running application only; the job configuration of the host application defines the state after a restart.</remarks>
+    IJob? SetEnabled(string jobId, bool enabled);
 
     /// <summary>Executes a job and blocks until its task result is available.</summary>
     /// <param name="job">The job to execute.</param>

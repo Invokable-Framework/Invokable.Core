@@ -37,6 +37,9 @@ public sealed record JobDescription(string Id, object? TargetObject, MethodInfo 
     /// <summary>Gets the maximum duration of an execution; <see langword="null"/> means unlimited.</summary>
     public TimeSpan? Timeout { get; internal set; }
 
+    /// <summary>Gets or sets whether the job accepts executions; a disabled job skips every execution until it is enabled again.</summary>
+    public bool Enabled { get; internal set; } = true;
+
     /// <summary>Gets the kind of logger the job uses; the default logs only into the journal of the job task.</summary>
     public JobLoggerKind LoggerKind { get; internal set; } = JobLoggerKind.Null;
 

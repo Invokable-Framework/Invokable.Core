@@ -105,6 +105,21 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         jobDescription.Timeout = timeout;
         return this;
     }
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    public IJobDescriptionBuilder Enabled()
+    {
+        jobDescription.Enabled = true;
+        return this;
+    }
+
+    /// <inheritdoc />
+    /// <returns>This builder instance.</returns>
+    public IJobDescriptionBuilder Disabled()
+    {
+        jobDescription.Enabled = false;
+        return this;
+    }
 
     /// <inheritdoc />
     /// <returns>This builder instance.</returns>

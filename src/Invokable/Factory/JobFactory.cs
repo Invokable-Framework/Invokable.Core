@@ -42,7 +42,8 @@ namespace Invokable.Factory
                 MaxQueueDepth = jobDescription.MaxQueueDepth,
                 Timeout = jobDescription.Timeout,
                 LoggerKind = jobDescription.LoggerKind,
-                Logger = jobDescription.Logger
+                Logger = jobDescription.Logger,
+                Enabled = jobDescription.Enabled
             };
 
             ApplyFeatures(jobDescription, job);

@@ -48,6 +48,40 @@ public class JobFactoryTests
 
         Assert.That(job.Timeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
     }
+    [Test]
+    public void CreateJob_defaults_the_job_to_enabled()
+    {
+        var description = new JobDescription("job-1", null, TargetMethod());
+        var factory = CreateJobFactory();
+
+        var job = factory.CreateJob(description);
+
+        Assert.That(job.Enabled, Is.True);
+    }
+
+    [Test]
+    public void CreateJob_copies_the_disabled_state()
+    {
+        var description = new JobDescription("job-1", null, TargetMethod());
+        new JobDescriptionBuilder(description).Disabled();
+        var factory = CreateJobFactory();
+
+        var job = factory.CreateJob(description);
+
+        Assert.That(job.Enabled, Is.False);
+    }
+
+    [Test]
+    public void Disabled_is_reverted_by_enabled()
+    {
+        var description = new JobDescription("job-1", null, TargetMethod());
+        new JobDescriptionBuilder(description).Disabled().Enabled();
+        var factory = CreateJobFactory();
+
+        var job = factory.CreateJob(description);
+
+        Assert.That(job.Enabled, Is.True);
+    }
 
     [Test]
     public void CreateJob_copies_logger_settings()

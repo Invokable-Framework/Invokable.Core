@@ -73,11 +73,17 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         jobTask.CancellationToken = linkedCancellationSource.Token;
         UpsertTaskAsync(jobTask).GetAwaiter().GetResult();
 
+        if (!job.Enabled)
+        {
+            SkipJobTask(jobTask, "Job execution was skipped because the job is disabled.").GetAwaiter().GetResult();
+            return jobTask;
+        }
+
         if (job.MaxConcurrency.HasValue)
         {
             if (AdmitWithQueue(jobTask, linkedCancellationSource) == JobQueueAdmission.Skipped)
             {
-                SkipJobTask(jobTask).GetAwaiter().GetResult();
+                SkipJobTask(jobTask, "Job execution was skipped because the concurrency limit of the job is reached.").GetAwaiter().GetResult();
             }
             else
             {
@@ -106,11 +112,17 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         jobTask.CancellationToken = linkedCancellationSource.Token;
         await UpsertTaskAsync(jobTask);
 
+        if (!job.Enabled)
+        {
+            await SkipJobTask(jobTask, "Job execution was skipped because the job is disabled.");
+            return jobTask;
+        }
+
         if (job.MaxConcurrency.HasValue)
         {
             if (AdmitWithQueue(jobTask, linkedCancellationSource) == JobQueueAdmission.Skipped)
             {
-                await SkipJobTask(jobTask);
+                await SkipJobTask(jobTask, "Job execution was skipped because the concurrency limit of the job is reached.");
             }
         }
         else
@@ -134,11 +146,12 @@ public class JobTaskExecutionService : IJobTaskExecutionService
             () => Task.Run(() => ExecuteLifecycleAsync(jobTask, linkedCancellationSource)));
     }
 
-    /// <summary>Marks a job task as skipped because it can neither start nor be queued, and completes it immediately.</summary>
+    /// <summary>Marks a job task as skipped before it starts, and completes it immediately.</summary>
     /// <param name="jobTask">The job task to skip.</param>
-    private async Task SkipJobTask(JobTask jobTask)
+    /// <param name="message">The status message recorded for the skip.</param>
+    private async Task SkipJobTask(JobTask jobTask, string message)
     {
-        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, "Job execution was skipped because the concurrency limit of the job is reached.");
+        jobTask.Status = new JobTaskStatus(JobTaskStatusEnum.Skipped, message);
         jobTask.EndDate = DateTime.UtcNow;
         jobTask.CompletionSource.TrySetResult();
         await UpsertTaskAsync(jobTask);

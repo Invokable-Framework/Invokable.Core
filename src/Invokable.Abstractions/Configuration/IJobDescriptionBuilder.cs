@@ -37,6 +37,13 @@ public interface IJobDescriptionBuilder
     /// <param name="timeout">The maximum duration of an execution; must be greater than zero.</param>
     /// <returns>The same builder instance.</returns>
     IJobDescriptionBuilder Timeout(TimeSpan timeout);
+    /// <summary>Marks the job as enabled; executions are admitted. This is the default.</summary>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder Enabled();
+
+    /// <summary>Marks the job as disabled; every execution of the job is skipped until it is enabled again.</summary>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder Disabled();
 
     /// <summary>Stores a feature description in the job description; extension libraries use this to persist their configuration.</summary>
     /// <typeparam name="TFeature">The type identifying the feature.</typeparam>

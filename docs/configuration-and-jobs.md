@@ -153,6 +153,17 @@ A timeout requires the target method to accept a `CancellationToken`; the regist
 
 Synchronous target methods block one thread-pool thread per running execution. Prefer asynchronous methods for workloads with many concurrent executions.
 
+## Job task cache## Activation
+
+A job is enabled by default. `Disabled` switches the job off: every execution is skipped and recorded with the `Skipped` status and a message that names the disabled state. `Enabled` switches it back on — the methods chain fluently with the rest of the configuration:
+
+```csharp
+description.Id("maintenance")
+	.Disabled();
+```
+
+The flag belongs to the job configuration and is evaluated natively by the execution engine — before queueing, concurrency limits, and execution conditions. Conditions and middleware are not evaluated for a disabled job. Every trigger produces the same visible outcome: a manual execution from the dashboard or the REST API records a `Skipped` job task instead of running or silently disappearing.
+
 ## Job task cache
 
 Every execution is recorded as a job task and kept in memory. For long-running applications the cache can be limited through the configuration builder:

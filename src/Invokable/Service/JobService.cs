@@ -128,6 +128,29 @@ public sealed class JobService : IJobService
 
         return _jobs.TryRemove(jobId, out _);
     }
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="enabled">Whether the job accepts executions.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable enabled state.</returns>
+    public IJob? SetEnabled(string jobId, bool enabled)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
+        if (!_jobs.TryGetValue(jobId, out var job))
+        {
+            return null;
+        }
+
+        if (job is not Job runtimeJob)
+        {
+            logger.LogWarning("The job {JobId} does not expose a mutable enabled state.", jobId);
+            return null;
+        }
+
+        runtimeJob.Enabled = enabled;
+        logger.LogInformation("The job {JobId} is now {State}.", jobId, enabled ? "enabled" : "disabled");
+        return runtimeJob;
+    }
 
     /// <inheritdoc />
     /// <param name="targetDelegate">The delegate whose target object and method define the job.</param>
