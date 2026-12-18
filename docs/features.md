@@ -182,8 +182,10 @@ services.AddInvokable(builder =>
   configured jobs, at `Add` for runtime-registered jobs — and re-written on
   every registration of the same job identifier.
 - Global features are written at startup, after the schema is migrated.
-- After a restart the code attaches the features again — the code is the
-  source of truth, and the write-through refreshes the durable archive.
+- The startup restores the persisted values — **the database wins over the
+  code**. A feature key without a persisted value keeps its code value and is
+  written to the store once (bootstrap). Runtime changes through the feature
+  services are therefore durable across restarts.
 
 ## Conventions
 

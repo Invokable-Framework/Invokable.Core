@@ -19,4 +19,10 @@ public interface IJobDefinitionStore
     /// <param name="cancellationToken">The token that cancels the read.</param>
     /// <returns>All persisted definition states.</returns>
     Task<IReadOnlyList<JobDefinitionRecord>> ReadAllAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Removes the persisted definition state of a job.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="cancellationToken">The token that cancels the removal.</param>
+    /// <returns>A task that completes when the state is removed.</returns>
+    Task RemoveAsync(string jobId, CancellationToken cancellationToken = default);
 }

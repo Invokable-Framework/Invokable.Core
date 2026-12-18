@@ -172,7 +172,7 @@ description.Id("maintenance")
 	.Disabled();
 ```
 
-With [Invokable.Storages](../../Invokable.Storages/README.md) enabled, every rename and every switch is written through to the `JobDefinitions` table. Loading the stored state is a planned extension — a restart currently re-applies the configuration of the code.
+With [Invokable.Storages](../../Invokable.Storages/README.md) enabled, every rename and every switch is written through to the `JobDefinitions` table. At startup the persisted state is restored — **the database wins over the code** for the name and the enabled state. A definition the code no longer contains is stamped with `LastSeenAt` (the moment the restore stopped finding it); the stamp marks it as orphaned and never deletes it. The dashboard surfaces orphaned definitions so they can be removed deliberately.
 
 ## Job task cache
 

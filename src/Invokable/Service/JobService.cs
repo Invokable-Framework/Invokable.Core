@@ -1,6 +1,8 @@
 ﻿using Invokable.Configuration;
 using Invokable.Exceptions;
 using Invokable.Factory;
+using Invokable.Storages;using Invokable.Factory;
+using Invokable.Module;
 using Invokable.Storages;
 using Invokable.Storages.Records;
 using Microsoft.Extensions.Logging;
@@ -27,6 +29,8 @@ public sealed class JobService : IJobService
     private readonly IJobTaskService jobTaskService;
     private readonly IJobFeatureStore? featureStore;
     private readonly IJobDefinitionStore? definitionStore;
+    private readonly IInvokableModuleManager? moduleManager;
+    private readonly IServiceProvider? serviceProvider;
 
     /// <summary>Creates a job service.</summary>
     /// <param name="logger">The logger used for job-service diagnostics.</param>
@@ -34,13 +38,17 @@ public sealed class JobService : IJobService
     /// <param name="jobTaskService">Executes created jobs.</param>
     /// <param name="featureStore">Optional store persisting the job features of every registered job.</param>
     /// <param name="definitionStore">Optional store persisting the operational definition state of every registered job.</param>
-    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService, IJobFeatureStore? featureStore = null, IJobDefinitionStore? definitionStore = null)
+    /// <param name="moduleManager">Optional module manager whose modules configure every registered job after the startup completed.</param>
+    /// <param name="serviceProvider">The application service provider handed to the module callbacks.</param>
+    public JobService(ILogger<JobService> logger, IJobFactory jobFactory, IJobTaskService jobTaskService, IJobFeatureStore? featureStore = null, IJobDefinitionStore? definitionStore = null, IInvokableModuleManager? moduleManager = null, IServiceProvider? serviceProvider = null)
     {
         this.logger = logger;
         this.jobFactory = jobFactory;
         this.jobTaskService = jobTaskService;
         this.featureStore = featureStore;
         this.definitionStore = definitionStore;
+        this.moduleManager = moduleManager;
+        this.serviceProvider = serviceProvider;
     }
 
     /// <inheritdoc />
@@ -60,33 +68,38 @@ public sealed class JobService : IJobService
             throw new InvalidOperationException($"A job with the ID '{jobDescription.Id}' already exists.");
         }
 
-        PersistFeatures(jobDescription);
+        if (Started)
+        {
+            InvokeConfigureJob(job);
+        }
+
         return job;
     }
 
-    private void PersistFeatures(JobDescription jobDescription)
+    /// <summary>Gets a value indicating whether the startup pipeline completed; jobs registered afterwards are handed to the module callbacks.</summary>
+    internal bool Started { get; private set; }
+
+    /// <summary>Marks the startup pipeline as complete; jobs registered from now on are handed to the module callbacks.</summary>
+    internal void MarkStarted() => Started = true;
+
+    /// <summary>Hands a job to the ConfigureJob callback of every registered module; a failing module does not fail the registration.</summary>
+    private void InvokeConfigureJob(IJob job)
     {
-        if (featureStore is null || jobDescription.Features.Count == 0)
+        if (moduleManager is null || serviceProvider is null)
         {
             return;
         }
 
-        try
+        foreach (var module in moduleManager.Modules)
         {
-            var features = new Dictionary<string, string>();
-            foreach (var pair in jobDescription.Features)
+            try
             {
-                if (pair.Key is Type featureType && pair.Value is not null)
-                {
-                    features[featureType.FullName!] = JsonSerializer.Serialize(pair.Value);
-                }
+                module.ConfigureJob(serviceProvider, job);
             }
-
-            featureStore.ReplaceForJobAsync(jobDescription.Id, features).GetAwaiter().GetResult();
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Persisting the features of job '{JobId}' failed.", jobDescription.Id);
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "The module {Module} failed to configure the job {JobId}.", module.Name, job.Id);
+            }
         }
     }
 

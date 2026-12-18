@@ -25,6 +25,14 @@ public interface IJobFeatureStore
     /// <returns>A task that completes when the feature is persisted.</returns>
     Task UpsertGlobalAsync(string featureKey, string configJson, CancellationToken cancellationToken = default);
 
+    /// <summary>Inserts or updates one job-scoped feature row without touching the other keys of the job.</summary>
+    /// <param name="jobId">The stable identifier of the job whose feature is written.</param>
+    /// <param name="featureKey">The key identifying the feature.</param>
+    /// <param name="configJson">The JSON configuration of the feature.</param>
+    /// <param name="cancellationToken">The token that cancels the write.</param>
+    /// <returns>A task that completes when the feature is persisted.</returns>
+    Task UpsertForJobAsync(string jobId, string featureKey, string configJson, CancellationToken cancellationToken = default);
+
     /// <summary>Reads all persisted features of one job, keyed by feature key.</summary>
     /// <param name="jobId">The stable identifier of the job whose features are read.</param>
     /// <param name="cancellationToken">The token that cancels the read.</param>

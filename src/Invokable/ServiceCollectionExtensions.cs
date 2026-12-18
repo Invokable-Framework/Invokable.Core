@@ -34,7 +34,9 @@ public static class ServiceCollectionExtensions
                 serviceProvider.GetRequiredService<IJobFactory>(),
                 serviceProvider.GetRequiredService<IJobTaskService>(),
                 serviceProvider.GetService<IJobFeatureStore>(),
-                serviceProvider.GetService<IJobDefinitionStore>());
+                serviceProvider.GetService<IJobDefinitionStore>(),
+                serviceProvider.GetService<IInvokableModuleManager>(),
+                serviceProvider);
 
             // Job descriptions registered through ConfigureJobs are materialized into the job service at startup.
             foreach (var jobDescriptionCollection in serviceProvider.GetServices<JobDescriptionCollection>())
@@ -98,6 +100,13 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IGlobalFeatureService>(serviceProvider => serviceProvider.GetRequiredService<GlobalFeatureServiceFactory>().CreateService(
             serviceProvider.GetRequiredService<IReadOnlyDictionary<object, object?>>(),
             serviceProvider.GetService<ILogger<GlobalFeatureService>>()));
+
+        services.TryAddSingleton<IGlobalFeatureService>(serviceProvider => serviceProvider.GetRequiredService<GlobalFeatureServiceFactory>().CreateService(
+            serviceProvider.GetRequiredService<IReadOnlyDictionary<object, object?>>(),
+            serviceProvider.GetService<ILogger<GlobalFeatureService>>()));
+
+        // The startup pipeline runs last: materialize, restore the persisted state, call the module callbacks.
+        services.AddHostedService<InvokableStartupService>();
 
         return services;
     }
