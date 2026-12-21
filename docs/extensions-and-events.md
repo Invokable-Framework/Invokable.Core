@@ -34,6 +34,20 @@ services.AddInvokable(builder =>
 
 Module names must be non-empty and unique. Configuration failures are exposed as `InvokableConfigurationException` while preserving the original exception as the inner exception.
 
+### Auto-discovery
+
+A module that carries the `InvokableModuleAutoDiscoverOptIn` attribute loads without an explicit registration — `AddInvokable` scans the referenced assemblies at the end of the configuration and applies every attributed module:
+
+```csharp
+[InvokableModuleAutoDiscoverOptIn]
+public sealed class ReportingModule : IInvokableModule
+{
+	// ...
+}
+```
+
+A module type is applied at most once: the discovery skips modules that were registered explicitly, and a repeated explicit registration is ignored (first wins). Modules without the attribute load only through `AddInvokableModule`; assemblies that are not referenced by the application are not scanned — a plugin loaded at runtime registers itself explicitly.
+
 ## Typed events
 
 The event system is intentionally open-ended. Extensions can define their own event type and handler without changing the core library.

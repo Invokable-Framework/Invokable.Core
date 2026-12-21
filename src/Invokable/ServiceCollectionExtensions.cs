@@ -91,6 +91,7 @@ public static class ServiceCollectionExtensions
 
         var builder = new InvokableConfigurationBuilder(services);
         configure?.Invoke(builder);
+        builder.DiscoverModules();
 
         services.AddSingleton<JobFeatureServiceFactory>();
         services.AddSingleton<GlobalFeatureServiceFactory>();

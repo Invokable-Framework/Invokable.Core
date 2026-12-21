@@ -7,6 +7,8 @@ using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 
 namespace Invokable.Configuration;
 
@@ -16,6 +18,7 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
 {
     private readonly IServiceCollection services;
     private readonly Dictionary<object, object?> features = new Dictionary<object, object?>();
+    private readonly HashSet<Type> appliedModules = new HashSet<Type>();
     private JobDescriptionCollection? jobDescriptionCollection;
 
     /// <summary>Gets the global feature descriptions attached to the builder.</summary>
@@ -135,11 +138,38 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     /// <param name="configure">An optional callback that configures the module instance before the module is applied.</param>
     /// <returns>This builder instance.</returns>
     /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when module configuration fails.</exception>
+    /// <remarks>A module type is applied at most once: a repeated registration — explicit or through the auto-discovery — is ignored, and the first application wins.</remarks>
     public IInvokableConfigurationBuilder AddInvokableModule<TModule>(Action<TModule>? configure)
         where TModule : class, IInvokableModule, new()
     {
         var module = new TModule();
         configure?.Invoke(module);
+        ApplyModule(module);
+        return this;
+    }
+
+    /// <summary>Discovers and applies the modules that opted in through the <see cref="InvokableModuleAutoDiscoverOptInAttribute"/>.</summary>
+    /// <remarks>
+    /// The scan covers the loaded assemblies and, recursively, the assemblies referenced by the entry assembly —
+    /// a referenced but not yet loaded module assembly is found as well. Already applied modules are skipped.
+    /// <c>AddInvokable</c> runs the discovery after the user configuration; the method stays public for hosts
+    /// that drive the configuration builder directly.
+    /// </remarks>
+    public void DiscoverModules()
+    {
+        foreach (var moduleType in FindDiscoverableModules())
+        {
+            var module = (IInvokableModule)Activator.CreateInstance(moduleType)!;
+            ApplyModule(module);
+        }
+    }
+
+    private void ApplyModule(IInvokableModule module)
+    {
+        if (IsApplied(module.GetType()))
+        {
+            return;
+        }
 
         try
         {
@@ -151,9 +181,117 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
             throw new InvokableConfigurationException($"Invokable module '{module.Name}' could not be configured.", exception);
         }
 
-        services.AddSingleton(module);
+        services.AddSingleton(module.GetType(), module);
         services.AddSingleton(new InvokableModuleRegistration(module));
+        appliedModules.Add(module.GetType());
+    }
 
-        return this;
+    private bool IsApplied(Type moduleType)
+    {
+        if (appliedModules.Contains(moduleType))
+        {
+            return true;
+        }
+
+        // Another builder instance may have applied the module on the same service collection.
+        return services.Any(descriptor =>
+            descriptor.ServiceType == typeof(InvokableModuleRegistration)
+            && descriptor.ImplementationInstance is InvokableModuleRegistration registration
+            && registration.Module.GetType() == moduleType);
+    }
+
+    private static IEnumerable<Type> FindDiscoverableModules()
+    {
+        var moduleType = typeof(IInvokableModule);
+        var attributeType = typeof(InvokableModuleAutoDiscoverOptInAttribute);
+
+        foreach (var assembly in GetCandidateAssemblies())
+        {
+            Type[] types;
+            try
+            {
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException exception)
+            {
+                types = exception.Types.Where(type => type is not null).ToArray()!;
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            foreach (var type in types)
+            {
+                if (type.IsClass
+                    && !type.IsAbstract
+                    && !type.IsGenericTypeDefinition
+                    && moduleType.IsAssignableFrom(type)
+                    && type.GetConstructor(Type.EmptyTypes) is not null
+                    && type.IsDefined(attributeType, inherit: false))
+                {
+                    yield return type;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Assembly> GetCandidateAssemblies()
+    {
+        var seen = new HashSet<Assembly>();
+
+        // The loaded assemblies cover every package the application already touched; the entry assembly
+        // reference walk reaches the packages that are referenced but not yet loaded.
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (seen.Add(assembly) && ReferencesInvokable(assembly))
+            {
+                yield return assembly;
+            }
+        }
+
+        var entry = Assembly.GetEntryAssembly();
+        if (entry is not null)
+        {
+            foreach (var assembly in EnumerateReferencedAssemblies(entry, seen))
+            {
+                if (ReferencesInvokable(assembly))
+                {
+                    yield return assembly;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Assembly> EnumerateReferencedAssemblies(Assembly root, HashSet<Assembly> seen)
+    {
+        foreach (var reference in root.GetReferencedAssemblies())
+        {
+            Assembly assembly;
+            try
+            {
+                assembly = Assembly.Load(reference);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            if (seen.Add(assembly))
+            {
+                yield return assembly;
+                foreach (var nested in EnumerateReferencedAssemblies(assembly, seen))
+                {
+                    yield return nested;
+                }
+            }
+        }
+    }
+
+    private static bool ReferencesInvokable(Assembly assembly)
+    {
+        // Every module assembly declares IInvokableModule directly, so it references the abstractions package.
+        return assembly.GetName().Name == "Invokable.Abstractions"
+            || assembly.GetReferencedAssemblies().Any(reference => reference.Name == "Invokable.Abstractions");
     }
 }
