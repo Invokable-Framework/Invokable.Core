@@ -195,6 +195,11 @@ that stores its configuration as a feature reads through
 `IJobFeatureService` and writes through `IJobFeatureStore`, so a value changed
 in the dialog survives application restarts under the same rules as above.
 
+The [Invokable.Trigger](../../Invokable.Trigger/src/Invokable.Trigger.Abstractions/README.md)
+extension builds on the same mechanism: its `.Triggers(...)` job configuration
+is a feature, so the configured triggers survive application restarts together
+with the rest of the job configuration.
+
 ## Conventions
 
 - The feature key is the full name of the feature type
