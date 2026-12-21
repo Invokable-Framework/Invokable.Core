@@ -55,6 +55,12 @@ public interface IJobDescriptionBuilder
     /// <returns>The same builder instance.</returns>
     IJobDescriptionBuilder AddFeature<TFeature>(TFeature feature);
 
+    /// <summary>Reads a feature description attached to the job; extensions use it to merge their configuration across several builder calls.</summary>
+    /// <typeparam name="TFeature">The type identifying the feature.</typeparam>
+    /// <param name="feature">The attached feature description, or <see langword="null"/> when none is attached.</param>
+    /// <returns>The same builder instance.</returns>
+    IJobDescriptionBuilder GetFeature<TFeature>(out TFeature? feature) where TFeature : class;
+
     /// <summary>Configures the job to log only into the journal of the job task. This is the default.</summary>
     /// <returns>The same builder instance.</returns>
     IJobDescriptionBuilder NullLogger();

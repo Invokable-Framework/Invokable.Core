@@ -148,6 +148,13 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
     }
 
     /// <inheritdoc />
+    public IJobDescriptionBuilder GetFeature<TFeature>(out TFeature? feature) where TFeature : class
+    {
+        jobDescription.GetFeature(out feature);
+        return this;
+    }
+
+    /// <inheritdoc />
     /// <returns>This builder instance.</returns>
     public IJobDescriptionBuilder NullLogger()
     {
