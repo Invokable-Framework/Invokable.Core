@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
+/// <summary>Registers Invokable.Core in a service collection.</summary>
 public static class ServiceCollectionExtensions
 {
     /// <summary>Registers Invokable.Core and applies the supplied configuration.</summary>

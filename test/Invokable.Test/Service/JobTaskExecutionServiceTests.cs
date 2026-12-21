@@ -675,7 +675,7 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(target.ReceivedLogger, Is.Not.Null);
         Assert.That(customLogger.Messages, Has.Some.Contains("logged by the job"));
-        Assert.That(await journalService.ReadEntriesAsync(jobTask.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry => entry.Message == "logged by the job"));
+        Assert.That(await journalService.ReadEntriesAsync(jobTask.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry => entry!.Message == "logged by the job"));
     }
 
     [Test]
@@ -732,10 +732,10 @@ public class JobTaskExecutionServiceTests
 
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Completed));
         eventPublisher.Verify(item => item.PublishAsync(
-            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Started && executionEvent.Job == job),
+            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Started && ReferenceEquals(executionEvent.Job, job)),
             It.IsAny<CancellationToken>()), Times.Once);
         eventPublisher.Verify(item => item.PublishAsync(
-            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Completed && executionEvent.Job == job),
+            It.Is<JobExecutionEvent>(executionEvent => executionEvent.Type == JobExecutionEventType.Completed && ReferenceEquals(executionEvent.Job, job)),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -848,7 +848,7 @@ public class JobTaskExecutionServiceTests
         Assert.That(result.Status.Status, Is.EqualTo(JobTaskStatusEnum.Failed));
         Assert.That(result.Status.Message, Does.Contain("synchronous failure"));
         Assert.That(await journalService.ReadEntriesAsync(result.JobTaskId), Has.Some.Matches<JobTaskJournalEntry>(entry =>
-            entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure")));
+            entry!.Level == LogLevel.Error && entry!.Message.Contains("synchronous failure")));
 
         var failedEntry = (await journalService.ReadEntriesAsync(result.JobTaskId)).Single(entry => entry.Level == LogLevel.Error && entry.Message.Contains("synchronous failure"));
         Assert.That(failedEntry.StackTrace, Is.Not.Null);

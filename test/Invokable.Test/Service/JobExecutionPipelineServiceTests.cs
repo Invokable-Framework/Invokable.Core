@@ -193,7 +193,7 @@ public class JobExecutionPipelineServiceTests
         eventPublisher.Verify(item => item.PublishAsync(
             It.Is<JobExecutionEvent>(executionEvent =>
                 executionEvent.Type == JobExecutionEventType.PipelineStopped &&
-                executionEvent.Job == job &&
+                ReferenceEquals(executionEvent.Job, job) &&
                 executionEvent.Message == "blocked"),
             It.IsAny<CancellationToken>()), Times.Once);
     }

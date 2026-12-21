@@ -1,7 +1,6 @@
 using Invokable.Configuration;
 using Invokable.Exceptions;
 using Invokable.Factory;
-using Microsoft.Extensions.Logging;using Invokable.Factory;
 using Invokable.Storages;
 using Invokable.Storages.Records;
 using Microsoft.Extensions.Logging;

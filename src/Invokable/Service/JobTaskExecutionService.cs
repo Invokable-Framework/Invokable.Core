@@ -259,7 +259,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
         catch (OperationCanceledException) when (effectiveCancellationToken.IsCancellationRequested)
         {
-            if (timeoutSource is not null && timeoutSource.IsCancellationRequested)
+            if (job.Timeout.HasValue && timeoutSource is not null && timeoutSource.IsCancellationRequested)
             {
                 await TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.TimedOut, $"Job execution timed out after {job.Timeout.Value}."));
                 logger.LogWarning("Job execution timed out after {Timeout}.", job.Timeout.Value);
@@ -479,7 +479,7 @@ public class JobTaskExecutionService : IJobTaskExecutionService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed"));
+        await TrySetTerminalStatus(jobTask, new JobTaskStatus(JobTaskStatusEnum.Completed, "Job completed"));
         logger.LogDebug("Job execution completed successfully.");
     }
 
