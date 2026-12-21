@@ -67,16 +67,18 @@ public sealed class InvokableStartupService : IHostedService
         var jobs = jobService.ReadAll().OfType<Job>().ToDictionary(job => job.Id);
         var now = DateTime.UtcNow;
 
-        // Matching jobs: the stored name and enabled state win, and the job is seen again.
+        // Matching jobs: the stored operational state wins, and the job is seen again.
         foreach (var job in jobs.Values)
         {
             if (records.TryGetValue(job.Id, out var record))
             {
                 job.Name = record.Name;
                 job.Enabled = record.Enabled;
+                job.MaxConcurrency = record.MaxConcurrency;
+                job.MaxQueueDepth = record.MaxQueueDepth;
             }
 
-            await store.UpsertAsync(new JobDefinitionRecord(job.Id, job.Name, job.Enabled, null), cancellationToken);
+            await store.UpsertAsync(new JobDefinitionRecord(job.Id, job.Name, job.Enabled, null, job.MaxConcurrency, job.MaxQueueDepth), cancellationToken);
         }
 
         // Orphaned records: the code no longer defines the job — stamp the moment of discovery, never delete.

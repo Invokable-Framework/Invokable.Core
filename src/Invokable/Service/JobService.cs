@@ -195,6 +195,64 @@ public sealed class JobService : IJobService
         return runtimeJob;
     }
 
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="maxConcurrency">The maximum number of parallel executions, or <see langword="null"/> for unlimited executions.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable state.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the limit is below 1.</exception>
+    public IJob? SetMaxConcurrency(string jobId, int? maxConcurrency)
+    {
+        if (maxConcurrency.HasValue && maxConcurrency.Value < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxConcurrency), maxConcurrency.Value, "The concurrency limit must be at least 1.");
+        }
+
+        if (!_jobs.TryGetValue(jobId, out var job))
+        {
+            return null;
+        }
+
+        if (job is not Job runtimeJob)
+        {
+            logger.LogWarning("The job {JobId} does not expose a mutable concurrency limit.", jobId);
+            return null;
+        }
+
+        runtimeJob.MaxConcurrency = maxConcurrency;
+        logger.LogInformation("The job {JobId} admits {Limit} parallel execution(s).", jobId, maxConcurrency.HasValue ? maxConcurrency.Value.ToString() : "unlimited");
+        PersistDefinition(runtimeJob);
+        return runtimeJob;
+    }
+
+    /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="maxQueueDepth">The maximum number of waiting executions, <c>0</c> for an unbounded queue, or <see langword="null"/> for no queue.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable state.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the depth is below 0.</exception>
+    public IJob? SetMaxQueueDepth(string jobId, int? maxQueueDepth)
+    {
+        if (maxQueueDepth.HasValue && maxQueueDepth.Value < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxQueueDepth), maxQueueDepth.Value, "The queue depth must not be negative.");
+        }
+
+        if (!_jobs.TryGetValue(jobId, out var job))
+        {
+            return null;
+        }
+
+        if (job is not Job runtimeJob)
+        {
+            logger.LogWarning("The job {JobId} does not expose a mutable queue depth.", jobId);
+            return null;
+        }
+
+        runtimeJob.MaxQueueDepth = maxQueueDepth;
+        logger.LogInformation("The job {JobId} queues {Depth} execution(s).", jobId, maxQueueDepth.HasValue ? (maxQueueDepth.Value == 0 ? "unbounded" : maxQueueDepth.Value.ToString()) : "none");
+        PersistDefinition(runtimeJob);
+        return runtimeJob;
+    }
+
     /// <summary>Persists the operational definition state of a job; a failing store does not fail the operation.</summary>
     private void PersistDefinition(Job job)
     {
@@ -205,7 +263,7 @@ public sealed class JobService : IJobService
 
         try
         {
-            definitionStore.UpsertAsync(new JobDefinitionRecord(job.Id, job.Name, job.Enabled)).GetAwaiter().GetResult();
+            definitionStore.UpsertAsync(new JobDefinitionRecord(job.Id, job.Name, job.Enabled, null, job.MaxConcurrency, job.MaxQueueDepth)).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {

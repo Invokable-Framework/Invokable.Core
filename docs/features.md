@@ -187,6 +187,14 @@ services.AddInvokable(builder =>
   written to the store once (bootstrap). Runtime changes through the feature
   services are therefore durable across restarts.
 
+With the dashboard, the configuration becomes editable in the browser:
+[Invokable.WebService.UI](../../Invokable.WebService.UI/README.md) lets an
+extension define configuration dialogs in C#. The dialogs exchange the values
+through `Load`/`Submit` callbacks — the framework writes nothing. An extension
+that stores its configuration as a feature reads through
+`IJobFeatureService` and writes through `IJobFeatureStore`, so a value changed
+in the dialog survives application restarts under the same rules as above.
+
 ## Conventions
 
 - The feature key is the full name of the feature type

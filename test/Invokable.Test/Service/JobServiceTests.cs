@@ -280,6 +280,115 @@ public class JobServiceTests
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Test]
+    public void SetMaxConcurrency_updates_the_limit_and_persists_the_definition()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var definitionStore = new Mock<IJobDefinitionStore>();
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>(), definitionStore: definitionStore.Object);
+        service.Add(new JobDescription("job-1", null, method));
+
+        var updated = service.SetMaxConcurrency("job-1", 3);
+
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated!.MaxConcurrency, Is.EqualTo(3));
+        definitionStore.Verify(item => item.UpsertAsync(
+            It.Is<JobDefinitionRecord>(record => record.JobId == "job-1" && record.MaxConcurrency == 3),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void SetMaxConcurrency_clears_the_limit_with_null()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());
+        service.Add(new JobDescription("job-1", null, method));
+
+        service.SetMaxConcurrency("job-1", 2);
+        var updated = service.SetMaxConcurrency("job-1", null);
+
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated!.MaxConcurrency, Is.Null);
+    }
+
+    [Test]
+    public void SetMaxConcurrency_rejects_a_limit_below_one()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());
+        service.Add(new JobDescription("job-1", null, method));
+
+        Assert.That(() => service.SetMaxConcurrency("job-1", 0), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void SetMaxConcurrency_of_an_unknown_job_returns_null()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.That(service.SetMaxConcurrency("unknown", 2), Is.Null);
+    }
+
+    [Test]
+    public void SetMaxQueueDepth_updates_the_depth_and_persists_the_definition()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var definitionStore = new Mock<IJobDefinitionStore>();
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>(), definitionStore: definitionStore.Object);
+        service.Add(new JobDescription("job-1", null, method));
+
+        var updated = service.SetMaxQueueDepth("job-1", 5);
+
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated!.MaxQueueDepth, Is.EqualTo(5));
+        definitionStore.Verify(item => item.UpsertAsync(
+            It.Is<JobDefinitionRecord>(record => record.JobId == "job-1" && record.MaxQueueDepth == 5),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void SetMaxQueueDepth_accepts_zero_for_an_unbounded_queue()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());
+        service.Add(new JobDescription("job-1", null, method));
+
+        var updated = service.SetMaxQueueDepth("job-1", 0);
+
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated!.MaxQueueDepth, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void SetMaxQueueDepth_rejects_a_negative_depth()
+    {
+        var method = typeof(TestTarget).GetMethod(nameof(TestTarget.Run))!;
+        var factory = new Mock<IJobFactory>();
+        factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Job("job-1", null, method));
+        var service = new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());
+        service.Add(new JobDescription("job-1", null, method));
+
+        Assert.That(() => service.SetMaxQueueDepth("job-1", -1), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void SetMaxQueueDepth_of_an_unknown_job_returns_null()
+    {
+        var service = CreateService(new Mock<IJobFactory>());
+
+        Assert.That(service.SetMaxQueueDepth("unknown", 2), Is.Null);
+    }
+
     private static JobService CreateService(Mock<IJobFactory> factory)
     {
         return new JobService(Mock.Of<ILogger<JobService>>(), factory.Object, Mock.Of<IJobTaskService>());

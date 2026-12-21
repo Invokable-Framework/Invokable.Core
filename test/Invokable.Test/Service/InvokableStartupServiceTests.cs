@@ -39,6 +39,43 @@ public class InvokableStartupServiceTests
     }
 
     [Test]
+    public async Task StartAsync_restores_the_persisted_limits_over_the_code()
+    {
+        var store = new Mock<IJobDefinitionStore>();
+        store
+            .Setup(item => item.ReadAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new JobDefinitionRecord("job-1", "Renamed job", true, null, 3, 7) });
+        var service = CreateService(out var jobService, out var collection, definitionStore: store.Object);
+        RegisterJob(collection, jobService, "job-1");
+
+        await service.StartAsync(CancellationToken.None);
+
+        var job = (Job)jobService.ReadAll().Single();
+        Assert.That(job.MaxConcurrency, Is.EqualTo(3));
+        Assert.That(job.MaxQueueDepth, Is.EqualTo(7));
+        store.Verify(item => item.UpsertAsync(
+            It.Is<JobDefinitionRecord>(record => record.JobId == "job-1" && record.MaxConcurrency == 3 && record.MaxQueueDepth == 7 && record.LastSeenAt == null),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task StartAsync_bootstraps_the_definition_of_a_job_without_a_persisted_record()
+    {
+        var store = new Mock<IJobDefinitionStore>();
+        store
+            .Setup(item => item.ReadAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<JobDefinitionRecord>());
+        var service = CreateService(out var jobService, out var collection, definitionStore: store.Object);
+        RegisterJob(collection, jobService, "job-1");
+
+        await service.StartAsync(CancellationToken.None);
+
+        store.Verify(item => item.UpsertAsync(
+            It.Is<JobDefinitionRecord>(record => record.JobId == "job-1" && record.MaxConcurrency == null && record.MaxQueueDepth == null),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
     public async Task StartAsync_stamps_orphaned_definitions_once_without_deleting_them()
     {
         // A stateful mock: the upsert writes through, so the second start reads the stamped record.

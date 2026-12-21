@@ -63,6 +63,22 @@ public interface IJobService
     /// <remarks>The change applies to the running application only; the job configuration of the host application defines the state after a restart.</remarks>
     IJob? Rename(string jobId, string name);
 
+    /// <summary>Sets the maximum number of parallel executions of a job.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="maxConcurrency">The maximum number of parallel executions, or <see langword="null"/> for unlimited executions.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable state.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the limit is below 1.</exception>
+    /// <remarks>The change applies to the running application and is persisted with the operational definition state; the next execution admits against the new limit.</remarks>
+    IJob? SetMaxConcurrency(string jobId, int? maxConcurrency);
+
+    /// <summary>Sets the maximum number of waiting executions of a job.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="maxQueueDepth">The maximum number of waiting executions, <c>0</c> for an unbounded queue, or <see langword="null"/> for no queue.</param>
+    /// <returns>The updated job, or <see langword="null"/> when the job is not registered or does not expose a mutable state.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the depth is below 0.</exception>
+    /// <remarks>The change applies to the running application and is persisted with the operational definition state; the next execution admits against the new depth.</remarks>
+    IJob? SetMaxQueueDepth(string jobId, int? maxQueueDepth);
+
     /// <summary>Executes a job and blocks until its task result is available.</summary>
     /// <param name="job">The job to execute.</param>
     /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
