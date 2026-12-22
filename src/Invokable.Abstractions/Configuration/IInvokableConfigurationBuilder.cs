@@ -1,9 +1,10 @@
 ﻿using Invokable.Conditions;
 using Invokable.Factory;
 using Invokable.Pipeline;
-using Invokable.Module;
 using Invokable.Observability;
+using Microsoft.Extensions.DependencyInjection;
 using System;
+using Invokable.Configuration.Module;
 
 namespace Invokable.Configuration;
 
@@ -61,6 +62,11 @@ public interface IInvokableConfigurationBuilder
     IInvokableConfigurationBuilder AddEventHandler<TEvent, THandler>()
         where TEvent : IInvokableEvent
         where THandler : class, IInvokableEventHandler<TEvent>;
+
+    /// <summary>Runs a callback against the service collection of the application; extensions register their own services through it.</summary>
+    /// <param name="configure">The callback that receives the service collection.</param>
+    /// <returns>The same builder.</returns>
+    void ConfigureServices(Action<IServiceCollection> configure);
 
     /// <summary>Creates, registers, and configures a module explicitly.</summary>
     /// <typeparam name="TModule">The module type, which must have a public parameterless constructor.</typeparam>

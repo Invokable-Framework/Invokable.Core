@@ -1,7 +1,7 @@
 ﻿using Invokable.Conditions;
 using Invokable.Configuration;
 using Invokable.Factory;
-using Invokable.Module;
+using Invokable.Configuration.Module;
 using Invokable.Pipeline;
 using Invokable.Service;
 using Invokable.Storages;

@@ -1,14 +1,13 @@
 ﻿using Invokable.Conditions;
-using Invokable.Exceptions;
 using Invokable.Factory;
 using Invokable.Pipeline;
-using Invokable.Module;
 using Invokable.Observability;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Invokable.Configuration.Module;
 
 namespace Invokable.Configuration;
 
@@ -126,9 +125,17 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     }
 
     /// <inheritdoc />
+    public void ConfigureServices(Action<IServiceCollection> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        configure(services);
+    }
+
+    /// <inheritdoc />
     /// <typeparam name="TModule">The module type to instantiate and configure.</typeparam>
     /// <returns>This builder instance.</returns>
-    /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when module configuration fails.</exception>
+    /// <exception cref="Invokable.InvokableConfigurationException">Thrown when module configuration fails.</exception>
     public IInvokableConfigurationBuilder AddInvokableModule<TModule>()
         where TModule : class, IInvokableModule, new()
         => AddInvokableModule<TModule>(null);
@@ -137,7 +144,7 @@ public class InvokableConfigurationBuilder : IInvokableConfigurationBuilder
     /// <typeparam name="TModule">The module type to instantiate and configure.</typeparam>
     /// <param name="configure">An optional callback that configures the module instance before the module is applied.</param>
     /// <returns>This builder instance.</returns>
-    /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when module configuration fails.</exception>
+    /// <exception cref="Invokable.InvokableConfigurationException">Thrown when module configuration fails.</exception>
     /// <remarks>A module type is applied at most once: a repeated registration — explicit or through the auto-discovery — is ignored, and the first application wins.</remarks>
     public IInvokableConfigurationBuilder AddInvokableModule<TModule>(Action<TModule>? configure)
         where TModule : class, IInvokableModule, new()

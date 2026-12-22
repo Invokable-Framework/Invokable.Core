@@ -25,12 +25,12 @@ namespace Invokable.Factory
         /// <inheritdoc />
         /// <param name="jobDescription">The description containing target and feature configuration.</param>
         /// <returns>A runtime job whose feature configuration was applied by the registered feature factories.</returns>
-        /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when the description combines queueing with a missing concurrency limit.</exception>
+        /// <exception cref="Invokable.InvokableConfigurationException">Thrown when the description combines queueing with a missing concurrency limit.</exception>
         public IJob CreateJob(JobDescription jobDescription)
         {
             if (jobDescription.MaxQueueDepth.HasValue && !jobDescription.MaxConcurrency.HasValue)
             {
-                throw new Invokable.Exceptions.InvokableConfigurationException(
+                throw new InvokableConfigurationException(
                     $"The job '{jobDescription.Id}' is configured as queueable but has no task limit. Queueing requires a concurrency limit.");
             }
 

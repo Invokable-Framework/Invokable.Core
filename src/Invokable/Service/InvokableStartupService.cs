@@ -1,5 +1,5 @@
 using Invokable.Configuration;
-using Invokable.Module;
+using Invokable.Configuration.Module;
 using Invokable.Storages;
 using Invokable.Storages.Records;
 using Microsoft.Extensions.DependencyInjection;

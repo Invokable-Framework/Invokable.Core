@@ -5,6 +5,7 @@
 		<PackageId>Invokable.Abstractions</PackageId>
 		<Description>The public contracts of Invokable.Core — a small, extensible job-execution library for .NET.</Description>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<RootNamespace>Invokable</RootNamespace>
 	</PropertyGroup>
 
 	<ItemGroup>

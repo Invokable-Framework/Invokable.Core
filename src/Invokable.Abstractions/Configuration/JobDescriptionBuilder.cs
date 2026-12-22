@@ -55,7 +55,7 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
 
     /// <inheritdoc />
     /// <returns>This builder instance.</returns>
-    /// <exception cref="Invokable.Exceptions.JobArgumentMismatchException">Thrown when the target method has no parameter with the supplied name.</exception>
+    /// <exception cref="Invokable.JobArgumentMismatchException">Thrown when the target method has no parameter with the supplied name.</exception>
     public IJobDescriptionBuilder Parameter(string name, object? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -63,7 +63,7 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         var parameters = jobDescription.TargetMethod.GetParameters();
         if (!parameters.Any(parameter => parameter.Name == name))
         {
-            throw new Invokable.Exceptions.JobArgumentMismatchException(
+            throw new JobArgumentMismatchException(
                 name,
                 jobDescription.TargetMethod,
                 "the target method has no parameter with this name.");
@@ -98,7 +98,7 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
     /// <inheritdoc />
     /// <returns>This builder instance.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the timeout is zero or negative.</exception>
-    /// <exception cref="Invokable.Exceptions.InvokableConfigurationException">Thrown when the target method does not accept a cancellation token.</exception>
+    /// <exception cref="Invokable.InvokableConfigurationException">Thrown when the target method does not accept a cancellation token.</exception>
     public IJobDescriptionBuilder Timeout(TimeSpan timeout)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
@@ -106,7 +106,7 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
         var parameters = jobDescription.TargetMethod.GetParameters();
         if (!parameters.Any(parameter => parameter.ParameterType == typeof(CancellationToken)))
         {
-            throw new Invokable.Exceptions.InvokableConfigurationException(
+            throw new InvokableConfigurationException(
                 $"The job '{jobDescription.Id}' has a timeout configured, but its target method '{jobDescription.TargetMethod.DeclaringType?.FullName}.{jobDescription.TargetMethod.Name}' does not accept a CancellationToken. Methods must accept and honour the cancellation token so the execution can abort cooperatively.");
         }
 

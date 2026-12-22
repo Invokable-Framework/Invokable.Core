@@ -1,5 +1,7 @@
 ﻿using Invokable.Configuration;
 
+namespace Invokable;
+
 /// <summary>Provides typed access to the feature descriptions of a <see cref="JobDescription"/>.</summary>
 public static class JobDescriptionExtensions
 {

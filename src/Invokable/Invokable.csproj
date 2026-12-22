@@ -5,6 +5,7 @@
 		<PackageId>Invokable</PackageId>
 		<Description>The runtime implementation of Invokable.Core — a small, extensible job-execution library for .NET that executes ordinary methods as controlled, observable jobs.</Description>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<RootNamespace>Invokable</RootNamespace>
 	</PropertyGroup>
 
 	<ItemGroup>
