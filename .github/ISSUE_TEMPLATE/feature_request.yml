@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an idea for an Invokable package
+labels: [ enhancement ]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the suggestion! Describe the problem first — the API sketch comes second.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What are you trying to achieve, and what is missing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it work? API sketches or examples are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

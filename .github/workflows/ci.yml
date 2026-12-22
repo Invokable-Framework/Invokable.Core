@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, test ]
+    branches: [ main, develop, test ]
   pull_request:
 
 jobs:
@@ -25,11 +25,6 @@ jobs:
       - name: Build
         run: dotnet build Invokable.Core.slnx -c Release --no-restore
 
-      - name: Test
-        run: |
-          dotnet test test/Invokable.Test/Invokable.Test.csproj -c Release --no-build
-          dotnet test test/Invokable.Abstractions.Test/Invokable.Abstractions.Test.csproj -c Release --no-build
-
       - name: Pack
         run: dotnet pack Invokable.Core.slnx -c Release --no-build -o artifacts
 
@@ -40,3 +35,28 @@ jobs:
           path: |
             artifacts/*.nupkg
             artifacts/*.snupkg
+
+  test:
+    name: Test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Invokable.Abstractions.Test
+            project: test/Invokable.Abstractions.Test/Invokable.Abstractions.Test.csproj
+          - name: Invokable.Test
+            project: test/Invokable.Test/Invokable.Test.csproj
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test
+        run: dotnet test ${{ matrix.project }} -c Release

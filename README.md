@@ -1,5 +1,9 @@
 # Invokable.Core
 
+[![CI](https://github.com/Invokable-Framework/Invokable.Core/actions/workflows/ci.yml/badge.svg)](https://github.com/Invokable-Framework/Invokable.Core/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/Invokable.svg)](https://www.nuget.org/packages/Invokable/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Invokable.Core is a small, extensible job-execution library for .NET. It turns ordinary methods into invokable jobs while keeping the execution flow explicit and easy to extend.
 
 ## Who is it for?
@@ -32,6 +36,14 @@ The library provides:
 - features as the extension point for job-level configuration;
 - typed extension events;
 - structured logging and execution diagnostics.
+
+## Installation
+
+```bash
+dotnet add package Invokable
+```
+
+The packages target .NET 8.0, 9.0, 10.0, and 11.0. The `Invokable.Abstractions` contracts ship as a separate package and are referenced automatically.
 
 ## Quick start
 
