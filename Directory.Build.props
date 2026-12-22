@@ -1,5 +1,9 @@
 <Project>
 
+	<!-- Chain the umbrella solution's Directory.Build.props (UseLocalInvokable);
+	     the nearest file would otherwise replace it. -->
+	<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
 	<PropertyGroup>
 		<LangVersion>latest</LangVersion>
 		<Nullable>enable</Nullable>
