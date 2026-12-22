@@ -16,18 +16,20 @@ public interface IJobService
     /// <returns>The created runtime job.</returns>
     IJob Add(JobDescription jobDescription);
 
-    /// <summary>Creates and registers a job from a delegate.</summary>
+    /// <summary>Creates and registers a job under the supplied identifier from a delegate.</summary>
+    /// <param name="jobId">The stable identifier of the job; the display name follows it until it is customized.</param>
     /// <param name="targetDelegate">The delegate whose target object and method are used by the job.</param>
     /// <param name="configure">Optional configuration for the generated job description.</param>
     /// <returns>The created runtime job.</returns>
-    IJob Add(Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null);
+    IJob Add(string jobId, Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null);
 
-    /// <summary>Creates and registers a job from a method-selection expression.</summary>
+    /// <summary>Creates and registers a job under the supplied identifier from a method-selection expression.</summary>
+    /// <param name="jobId">The stable identifier of the job; the display name follows it until it is customized.</param>
     /// <typeparam name="T">The target-object type referenced by the expression.</typeparam>
     /// <param name="targetDelegate">An expression identifying the target method without invoking it.</param>
     /// <param name="configure">Optional configuration for the generated job description.</param>
     /// <returns>The created runtime job.</returns>
-    IJob Add<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null);
+    IJob Add<T>(string jobId, Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null);
 
     /// <summary>Reads a registered job by its identifier.</summary>
     /// <param name="jobId">The stable identifier of the job.</param>
@@ -90,4 +92,15 @@ public interface IJobService
     /// <param name="arguments">Optional argument values for target-method parameters, keyed by parameter name.</param>
     /// <returns>A task completing with the job task handle. Execution continues in the background; the handle's <see cref="IJobTask.Task"/> completes when execution has finished.</returns>
     Task<IJobTask> ExecuteAsync(IJob job, CancellationToken cancellationToken = default, IReadOnlyDictionary<string, object?>? arguments = null);
+
+    /// <summary>Reads the persisted job definitions the service no longer knows — the orphaned definitions of the store.</summary>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The orphaned definitions; an empty collection when no store is configured.</returns>
+    Task<IReadOnlyList<JobDefinitionInfo>> ReadOrphanedDefinitionsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Removes one orphaned job definition — a persisted definition whose job the service does not know.</summary>
+    /// <param name="jobId">The stable identifier of the job.</param>
+    /// <param name="cancellationToken">The token that cancels the removal.</param>
+    /// <returns>The removal outcome: removed, not found, or still registered.</returns>
+    Task<JobDefinitionRemoval> RemoveOrphanedDefinitionAsync(string jobId, CancellationToken cancellationToken = default);
 }

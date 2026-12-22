@@ -30,8 +30,7 @@ The application uses the method inside the job configuration:
 ```csharp
 builder.ConfigureJobs(jobs =>
 {
-	jobs.Add<ReportWorker>(worker => worker.GenerateAsync)
-		.Id("report")
+	jobs.Add("report", worker => worker.GenerateAsync)
 		.Retry(3);
 });
 ```
@@ -171,8 +170,7 @@ services.AddInvokable(builder =>
 	builder.UseStorage(db => db.UseSqlite("Data Source=invokable.db"));
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<ReportWorker>(worker => worker.GenerateAsync)
-			.Id("report")
+		jobs.Add("report", worker => worker.GenerateAsync)
 			.Retry(3);                                           // job-scoped
 	});
 });

@@ -7,14 +7,14 @@ using System.Text;
 namespace Invokable.Configuration;
 
 /// <summary>Describes the target method and options used to create a runtime job.</summary>
-/// <param name="Id">The initial identifier assigned to the job.</param>
+/// <param name="Id">The stable identifier of the job; it is assigned at registration and does not change afterwards.</param>
 /// <param name="TargetObject">An optional explicit target instance; when null, Invokable.Core creates one.</param>
 /// <param name="TargetMethod">The reflected method that will be invoked.</param>
 /// <remarks>The description is used during configuration; the runtime job is created later by <see cref="Invokable.Factory.IJobFactory"/>.</remarks>
 public sealed record JobDescription(string Id, object? TargetObject, MethodInfo TargetMethod)
 {
-    /// <summary>Gets or sets the stable identifier used to register the job.</summary>
-    public string Id { get; internal set; } = Id;
+    /// <summary>Gets the stable identifier used to register the job; it is assigned at registration and does not change afterwards.</summary>
+    public string Id { get; } = Id;
 
     /// <summary>Gets or sets the human-readable name used by logs and status messages.</summary>
     public string Name { get; internal set; } = Id;

@@ -270,28 +270,34 @@ public sealed class JobService : IJobService
     }
 
     /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job; the display name follows it until it is customized.</param>
     /// <param name="targetDelegate">The delegate whose target object and method define the job.</param>
     /// <param name="configure">Optional job-description configuration.</param>
     /// <returns>The newly registered job.</returns>
-    public IJob Add(Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
+    public IJob Add(string jobId, Delegate targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
         var targetObject = targetDelegate.Target;
         var targetMethod = targetDelegate.Method;
-        var jobDescription = new JobDescription(Guid.NewGuid().ToString(), targetObject, targetMethod);
+        var jobDescription = new JobDescription(jobId, targetObject, targetMethod);
 
         configure?.Invoke(new JobDescriptionBuilder(jobDescription));
         return Add(jobDescription);
     }
 
     /// <inheritdoc />
+    /// <param name="jobId">The stable identifier of the job; the display name follows it until it is customized.</param>
     /// <typeparam name="T">The target-object type referenced by the expression.</typeparam>
     /// <param name="targetDelegate">Selects the method to invoke without executing it.</param>
     /// <param name="configure">Optional job-description configuration.</param>
     /// <returns>The newly registered job.</returns>
-    public IJob Add<T>(Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
+    public IJob Add<T>(string jobId, Expression<Func<T, Delegate>> targetDelegate, Action<IJobDescriptionBuilder>? configure = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
         var targetMethod = ResolveMethodCall(targetDelegate) ?? throw new InvalidOperationException("Could not resolve method from expression.");
-        var jobDescription = new JobDescription(Guid.NewGuid().ToString(), null, targetMethod);
+        var jobDescription = new JobDescription(jobId, null, targetMethod);
 
         configure?.Invoke(new JobDescriptionBuilder(jobDescription));
         return Add(jobDescription);
@@ -353,6 +359,45 @@ public sealed class JobService : IJobService
 
             return null;
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<JobDefinitionInfo>> ReadOrphanedDefinitionsAsync(CancellationToken cancellationToken = default)
+    {
+        if (definitionStore is null)
+        {
+            return Array.Empty<JobDefinitionInfo>();
+        }
+
+        var records = await definitionStore.ReadAllAsync(cancellationToken);
+        return records
+            .Where(record => Find(record.JobId) is null)
+            .Select(record => new JobDefinitionInfo(record.JobId, record.Name, record.Enabled, record.LastSeenAt, record.MaxConcurrency, record.MaxQueueDepth))
+            .ToArray();
+    }
+
+    /// <inheritdoc />
+    public async Task<JobDefinitionRemoval> RemoveOrphanedDefinitionAsync(string jobId, CancellationToken cancellationToken = default)
+    {
+        if (definitionStore is null)
+        {
+            return JobDefinitionRemoval.NotFound;
+        }
+
+        var records = await definitionStore.ReadAllAsync(cancellationToken);
+        var record = records.FirstOrDefault(candidate => string.Equals(candidate.JobId, jobId, StringComparison.Ordinal));
+        if (record is null)
+        {
+            return JobDefinitionRemoval.NotFound;
+        }
+
+        if (Find(jobId) is not null)
+        {
+            return JobDefinitionRemoval.StillRegistered;
+        }
+
+        await definitionStore.RemoveAsync(jobId, cancellationToken);
+        return JobDefinitionRemoval.Removed;
     }
 }
 

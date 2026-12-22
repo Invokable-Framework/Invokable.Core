@@ -45,13 +45,13 @@ await jobTask.Task;
 
 ## Configure a job
 
-The optional job-description callback can assign a stable identifier and choose the lifetime used for an automatically created target object.
+The job identifier is part of the registration — `Add` takes it as its first argument. The optional job-description callback chooses the lifetime used for an automatically created target object.
 
 ```csharp
-var job = jobService.Add<MyWorker>(
+var job = jobService.Add(
+	"worker-run",
 	worker => worker.RunAsync,
 	description => description
-		.Id("worker-run")
 		.AsScoped());
 ```
 
@@ -81,10 +81,10 @@ services.AddInvokable(builder =>
 using var provider = services.BuildServiceProvider();
 var jobService = provider.GetRequiredService<IJobService>();
 
-var job = jobService.Add<ReportWorker>(
+var job = jobService.Add(
+    "daily-report",
     worker => worker.CreateReportAsync,
     description => description
-        .Id("daily-report")
         .AsScoped());
 
 var jobTask = await jobService.ExecuteAsync(job);

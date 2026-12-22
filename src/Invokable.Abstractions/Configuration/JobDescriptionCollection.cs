@@ -8,7 +8,7 @@ using System.Text;
 namespace Invokable.Configuration;
 
 /// <summary>Collects job descriptions during configuration. The registered descriptions are materialized into the job service at startup.</summary>
-/// <remarks>Descriptions are stored by instance; renaming a description through the builder is therefore always reflected by the lookups.</remarks>
+/// <remarks>Descriptions are stored by instance; the identifier is assigned at registration and immutable, so the materialization always sees the final identifier.</remarks>
 public class JobDescriptionCollection
 {
     private readonly List<JobDescription> jobDescriptions = new List<JobDescription>();
@@ -30,28 +30,34 @@ public class JobDescriptionCollection
         return new JobDescriptionBuilder(jobDescription);
     }
 
-    /// <summary>Registers a job from a delegate and returns a builder to configure it fluently. The delegate target becomes the explicit target object.</summary>
+    /// <summary>Registers a job under the supplied identifier from a delegate and returns a builder to configure it fluently. The delegate target becomes the explicit target object.</summary>
+    /// <param name="jobId">The stable identifier of the job; the display name follows it until it is customized.</param>
     /// <param name="targetDelegate">The delegate whose method will be invoked.</param>
     /// <returns>A builder for the registered description; mutations apply to the stored instance.</returns>
-    public IJobDescriptionBuilder Add(Delegate targetDelegate)
+    /// <exception cref="InvalidOperationException">Thrown when a job with the identifier is already registered.</exception>
+    public IJobDescriptionBuilder Add(string jobId, Delegate targetDelegate)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
         ArgumentNullException.ThrowIfNull(targetDelegate);
 
-        return Add(CreateDescription(targetDelegate.Target, targetDelegate.Method));
+        return Add(CreateDescription(jobId, targetDelegate.Target, targetDelegate.Method));
     }
 
-    /// <summary>Registers a job whose target method is selected through an expression and returns a builder to configure it fluently.</summary>
+    /// <summary>Registers a job under the supplied identifier whose target method is selected through an expression and returns a builder to configure it fluently.</summary>
+    /// <param name="jobId">The stable identifier of the job; the display name follows it until it is customized.</param>
     /// <typeparam name="T">The target-object type referenced by the expression.</typeparam>
     /// <param name="targetDelegate">An expression identifying the target method without invoking it.</param>
     /// <returns>A builder for the registered description; mutations apply to the stored instance.</returns>
-    public IJobDescriptionBuilder Add<T>(Expression<Func<T, Delegate>> targetDelegate)
+    /// <exception cref="InvalidOperationException">Thrown when a job with the identifier is already registered.</exception>
+    public IJobDescriptionBuilder Add<T>(string jobId, Expression<Func<T, Delegate>> targetDelegate)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
         ArgumentNullException.ThrowIfNull(targetDelegate);
 
         var targetMethod = ResolveMethodCall(targetDelegate)
             ?? throw new InvalidOperationException("Could not resolve method from expression.");
 
-        return Add(CreateDescription(null, targetMethod));
+        return Add(CreateDescription(jobId, null, targetMethod));
     }
 
     /// <summary>Reads a registered job description by its identifier.</summary>
@@ -93,10 +99,10 @@ public class JobDescriptionCollection
         return jobDescription is not null && jobDescriptions.Remove(jobDescription);
     }
 
-    /// <summary>Creates a job description with a fresh identifier.</summary>
-    private static JobDescription CreateDescription(object? targetObject, MethodInfo targetMethod)
+    /// <summary>Creates a job description with the supplied identifier.</summary>
+    private static JobDescription CreateDescription(string jobId, object? targetObject, MethodInfo targetMethod)
     {
-        return new JobDescription(Guid.NewGuid().ToString(), targetObject, targetMethod);
+        return new JobDescription(jobId, targetObject, targetMethod);
     }
 
     private static MethodInfo? ResolveMethodCall(Expression expression)

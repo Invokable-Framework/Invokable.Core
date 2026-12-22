@@ -262,8 +262,8 @@ public class JobTaskExecutionServiceTests
     {
         var target = new TestTarget();
         var collection = new JobDescriptionCollection();
-        var builder = collection.Add((Func<string, string>)(message => message));
-        builder.Id("job-1").AddFeature(new FeatureOptions(5));
+        collection.Add("job-1", (Func<string, string>)(message => message))
+            .AddFeature(new FeatureOptions(5));
         var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithFeature))!);
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();
@@ -288,8 +288,7 @@ public class JobTaskExecutionServiceTests
     {
         var target = new TestTarget();
         var collection = new JobDescriptionCollection();
-        var builder = collection.Add((Func<string, string>)(message => message));
-        builder.Id("job-1");
+        collection.Add("job-1", (Func<string, string>)(message => message));
         var job = new Job("job-1", target, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithFeature))!);
         var scope = new Mock<IServiceScope>();
         var scopeFactory = new Mock<IServiceScopeFactory>();

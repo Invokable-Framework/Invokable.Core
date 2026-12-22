@@ -15,23 +15,6 @@ public class JobDescriptionBuilder : IJobDescriptionBuilder
     }
 
     /// <inheritdoc />
-    /// <param name="Id">The non-empty identifier assigned to the description.</param>
-    /// <returns>This builder instance.</returns>
-    public IJobDescriptionBuilder Id(string Id)
-    {
-        var previousId = jobDescription.Id;
-        jobDescription.Id = Id;
-
-        // The display name follows the identifier while it was not explicitly customized.
-        if (jobDescription.Name == previousId)
-        {
-            jobDescription.Name = Id;
-        }
-
-        return this;
-    }
-
-    /// <inheritdoc />
     /// <returns>This builder instance.</returns>
     public IJobDescriptionBuilder AsSingleton()
     {

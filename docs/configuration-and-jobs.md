@@ -4,15 +4,14 @@ The fluent configuration builder keeps registrations explicit and composable.
 
 ## Adding jobs
 
-Jobs are registered on a `JobDescriptionCollection` through `ConfigureJobs`. The registered descriptions are materialized into the job service when the application builds its service provider. `Add` returns the job description builder — the configuration chains directly after the registration:
+Jobs are registered on a `JobDescriptionCollection` through `ConfigureJobs`. The registered descriptions are materialized into the job service when the application builds its service provider. The identifier is part of the registration — `Add` takes it as its first argument and returns the job description builder, so the configuration chains directly after the registration:
 
 ```csharp
 services.AddInvokable(builder =>
 {
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<MyWorker>(worker => worker.RunAsync)
-			.Id("worker-run")
+		jobs.Add("worker-run", worker => worker.RunAsync)
 			.AsScoped();
 	});
 });
@@ -61,8 +60,7 @@ services.AddInvokable(builder =>
 {
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<OrderProcessor>(processor => processor.ProcessAsync)
-			.Id("order-processor")
+		jobs.Add("order-processor", processor => processor.ProcessAsync)
 			.Parameter("priority", Priority.Normal)
 			.Parameter("retryCount", 3);
 	});
@@ -109,8 +107,7 @@ services.AddInvokable(builder =>
 {
 	builder.ConfigureJobs(jobs =>
 	{
-		jobs.Add<MigrationWorker>(worker => worker.MigrateAsync)
-			.Id("migration")
+		jobs.Add("migration", worker => worker.MigrateAsync)
 			.TaskLimit(1);
 	});
 });
@@ -119,7 +116,7 @@ services.AddInvokable(builder =>
 With `Queueable`, executions that exceed the limit wait in a per-job FIFO queue instead of being rejected. `maxQueue` bounds the number of waiting executions; `0` (the default) means unbounded:
 
 ```csharp
-description.Id("report-generator")
+jobs.Add("report-generator", worker => worker.GenerateAsync)
 	.TaskLimit(2)
 	.Queueable();
 ```
@@ -143,7 +140,7 @@ Invokable.Storages.
 A job can limit the duration of its executions through `Timeout`:
 
 ```csharp
-description.Id("report-generator")
+jobs.Add("report-generator", worker => worker.GenerateAsync)
 	.Timeout(TimeSpan.FromMinutes(5));
 ```
 
@@ -158,16 +155,16 @@ Synchronous target methods block one thread-pool thread per running execution. P
 A job is enabled by default. `Disabled` switches the job off: every execution is skipped and recorded with the `Skipped` status and a message that names the disabled state. `Enabled` switches it back on — the methods chain fluently with the rest of the configuration:
 
 ```csharp
-description.Id("maintenance")
+jobs.Add("maintenance", worker => worker.MaintainAsync)
 	.Disabled();
 ```
 
 The flag belongs to the job configuration and is evaluated natively by the execution engine — before queueing, concurrency limits, and execution conditions. Conditions and middleware are not evaluated for a disabled job. Every trigger produces the same visible outcome: a manual execution from the dashboard or the REST API records a `Skipped` job task instead of running or silently disappearing.
 
-The display name and the enabled state are editable at runtime — through the options dialog of the dashboard and through the REST API. The `Name` builder sets the display name at registration; `Id` carries the name along while it was not explicitly customized:
+The display name and the enabled state are editable at runtime — through the options dialog of the dashboard and through the REST API. The display name follows the identifier until it is customized through `Name`:
 
 ```csharp
-description.Id("maintenance")
+jobs.Add("maintenance", worker => worker.MaintainAsync)
 	.Name("Nightly maintenance")
 	.Disabled();
 ```

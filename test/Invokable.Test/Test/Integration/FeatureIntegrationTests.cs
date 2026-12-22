@@ -22,8 +22,7 @@ public class FeatureIntegrationTests
             builder.AddExecutionMiddleware<RetryMiddleware>();
             builder.ConfigureJobs(jobs =>
             {
-                jobs.Add<Worker>(worker => worker.RunAsync)
-                    .Id("report")
+                jobs.Add<Worker>("report", worker => worker.RunAsync)
                     .Retry(3);
             });
         });
@@ -51,8 +50,7 @@ public class FeatureIntegrationTests
         {
             builder.ConfigureJobs(jobs =>
             {
-                jobs.Add<RetryingWorker>(worker => worker.RunAsync)
-                    .Id("handle-report")
+                jobs.Add<RetryingWorker>("handle-report", worker => worker.RunAsync)
                     .Retry(3);
             });
         });
@@ -80,7 +78,7 @@ public class FeatureIntegrationTests
             builder.AddFeature(new RetryOptions(9));
             builder.ConfigureJobs(jobs =>
             {
-                jobs.Add<GlobalWorker>(worker => worker.RunAsync).Id("global-report");
+                jobs.Add<GlobalWorker>("global-report", worker => worker.RunAsync);
             });
         });
 

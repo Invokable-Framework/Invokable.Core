@@ -95,25 +95,6 @@ public class JobFactoryTests
     }
 
     [Test]
-    public void Id_updates_the_name_while_it_is_not_customized()
-    {
-        var description = new JobDescription("job-1", null, TargetMethod());
-        new JobDescriptionBuilder(description).Id("report");
-
-        Assert.That(description.Name, Is.EqualTo("report"));
-    }
-
-    [Test]
-    public void Id_keeps_a_customized_name()
-    {
-        var description = new JobDescription("job-1", null, TargetMethod());
-        new JobDescriptionBuilder(description).Name("Custom name").Id("report");
-
-        Assert.That(description.Id, Is.EqualTo("report"));
-        Assert.That(description.Name, Is.EqualTo("Custom name"));
-    }
-
-    [Test]
     public void CreateJob_copies_logger_settings()
     {
         var description = new JobDescription("job-1", null, GetTargetMethodWithCancellationToken());

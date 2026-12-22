@@ -27,7 +27,7 @@ public class JobServiceTests
 
         var service = CreateService(factory);
 
-        var result = service.Add(targetDelegate, builder => builder.Id("job-1"));
+        var result = service.Add("job-1", targetDelegate);
 
         Assert.That(result, Is.SameAs(expectedJob));
         factory.Verify(item => item.CreateJob(It.Is<JobDescription>(description =>
@@ -40,8 +40,7 @@ public class JobServiceTests
     public void Add_rejects_duplicate_ids()
     {
         var method = typeof(JobServiceTests).GetMethod(nameof(Add_rejects_duplicate_ids))!;
-        var description = new JobDescription("job-1", null, method);
-        new JobDescriptionBuilder(description).Id("duplicate");
+        var description = new JobDescription("duplicate", null, method);
 
         var factory = new Mock<IJobFactory>();
         factory.Setup(item => item.CreateJob(It.IsAny<JobDescription>())).Returns(new Mock<IJob>().Object);
@@ -66,7 +65,7 @@ public class JobServiceTests
 
         var service = CreateService(factory);
 
-        service.Add(targetExpression);
+        service.Add("job-1", targetExpression);
 
         factory.Verify(item => item.CreateJob(It.Is<JobDescription>(description =>
             description.TargetMethod == typeof(TestTarget).GetMethod(nameof(TestTarget.Run)))), Times.Once);

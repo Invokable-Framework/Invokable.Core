@@ -75,8 +75,8 @@ public class ServiceCollectionExtensionsTests
         {
             builder.ConfigureJobs(jobs =>
             {
-                jobs.Add(action).Id("delegate-job");
-                jobs.Add(expressionSelector).Id("expression-job");
+                jobs.Add("delegate-job", action);
+                jobs.Add("expression-job", expressionSelector);
             });
         });
 

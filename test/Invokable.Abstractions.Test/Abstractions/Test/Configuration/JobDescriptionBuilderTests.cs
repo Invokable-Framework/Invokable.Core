@@ -6,15 +6,12 @@ namespace Invokable.Abstractions.Test.Configuration;
 public class JobDescriptionBuilderTests
 {
     [Test]
-    public void Id_sets_description_id_and_returns_builder()
+    public void Id_is_assigned_at_construction_and_name_follows_it()
     {
-        var description = new JobDescription("initial-id", null, typeof(JobDescriptionBuilderTests).GetMethod(nameof(Id_sets_description_id_and_returns_builder))!);
-        var builder = new JobDescriptionBuilder(description);
+        var description = new JobDescription("job-1", null, typeof(TestTarget).GetMethod(nameof(TestTarget.RunWithArgument))!);
 
-        var result = builder.Id("job-1");
-
-        Assert.That(result, Is.SameAs(builder));
         Assert.That(description.Id, Is.EqualTo("job-1"));
+        Assert.That(description.Name, Is.EqualTo("job-1"));
     }
 
     [Test]

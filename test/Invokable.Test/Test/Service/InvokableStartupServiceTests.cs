@@ -112,7 +112,7 @@ public class InvokableStartupServiceTests
             .Setup(item => item.ReadGlobalsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string>());
         var service = CreateService(out var jobService, out var collection, featureStore: featureStore.Object);
-        collection.Add((Func<string, string>)(message => message)).Id("job-1").AddFeature(new TestFeature("From code"));
+        collection.Add("job-1", (Func<string, string>)(message => message)).AddFeature(new TestFeature("From code"));
         jobService.Add(collection.ReadAll().Single());
 
         await service.StartAsync(CancellationToken.None);
@@ -135,7 +135,7 @@ public class InvokableStartupServiceTests
             .Setup(item => item.ReadGlobalsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string>());
         var service = CreateService(out var jobService, out var collection, featureStore: featureStore.Object);
-        collection.Add((Func<string, string>)(message => message)).Id("job-1").AddFeature(new TestFeature("From code"));
+        collection.Add("job-1", (Func<string, string>)(message => message)).AddFeature(new TestFeature("From code"));
         jobService.Add(collection.ReadAll().Single());
 
         await service.StartAsync(CancellationToken.None);
@@ -157,7 +157,7 @@ public class InvokableStartupServiceTests
             .Setup(item => item.ReadGlobalsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string>());
         var service = CreateService(out var jobService, out var collection, featureStore: featureStore.Object);
-        collection.Add((Func<string, string>)(message => message)).Id("job-1").AddFeature(new TestFeature("From code"));
+        collection.Add("job-1", (Func<string, string>)(message => message)).AddFeature(new TestFeature("From code"));
         jobService.Add(collection.ReadAll().Single());
         // The registration itself persists the features once (Add behaviour) — the restore must not add a second replace:
         featureStore.Invocations.Clear();
@@ -267,7 +267,7 @@ public class InvokableStartupServiceTests
 
     private static void RegisterJob(JobDescriptionCollection collection, JobService jobService, string jobId)
     {
-        collection.Add((Func<string, string>)(message => message)).Id(jobId);
+        collection.Add(jobId, (Func<string, string>)(message => message));
         jobService.Add(collection.ReadAll().Single(description => description.Id == jobId));
     }
 

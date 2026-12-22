@@ -15,11 +15,11 @@ public class JobDescriptionCollectionTests
 
         Assert.That(result, Is.AssignableTo<IJobDescriptionBuilder>());
 
-        result.Id("renamed").AsScoped();
+        result.AsScoped();
 
-        Assert.That(description.Id, Is.EqualTo("renamed"));
+        Assert.That(description.Id, Is.EqualTo("job-1"));
         Assert.That(description.TargetObjectLifetime, Is.EqualTo(TargetObjectLifetime.Scoped));
-        Assert.That(collection.Read("renamed"), Is.SameAs(description));
+        Assert.That(collection.Read("job-1"), Is.SameAs(description));
         Assert.That(collection.ReadAll(), Is.EquivalentTo(new[] { description }));
     }
 
@@ -41,7 +41,7 @@ public class JobDescriptionCollectionTests
         var collection = new JobDescriptionCollection();
         var target = new TestTarget();
 
-        collection.Add(target.Run).Id("job-1");
+        collection.Add("job-1", target.Run);
 
         var description = collection.Read("job-1");
         Assert.That(description.TargetObject, Is.SameAs(target));
@@ -54,7 +54,7 @@ public class JobDescriptionCollectionTests
         var collection = new JobDescriptionCollection();
         Expression<Func<TestTarget, Delegate>> targetExpression = static target => target.Run;
 
-        collection.Add(targetExpression).Id("job-1");
+        collection.Add("job-1", targetExpression);
 
         var description = collection.Read("job-1");
         Assert.That(description.TargetObject, Is.Null);

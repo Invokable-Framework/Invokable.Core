@@ -20,7 +20,7 @@ Every job has its own logger. It records every entry — including start and end
 - `UseLogger(ILogger logger)`: journal plus the supplied logger.
 
 ```csharp
-description.Id("report")
+jobs.Add("report", worker => worker.GenerateAsync)
 	.ApplicationLogger();
 ```
 

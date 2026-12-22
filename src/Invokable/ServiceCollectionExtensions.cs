@@ -103,10 +103,6 @@ public static class ServiceCollectionExtensions
             serviceProvider.GetRequiredService<IReadOnlyDictionary<object, object?>>(),
             serviceProvider.GetService<ILogger<GlobalFeatureService>>()));
 
-        services.TryAddSingleton<IGlobalFeatureService>(serviceProvider => serviceProvider.GetRequiredService<GlobalFeatureServiceFactory>().CreateService(
-            serviceProvider.GetRequiredService<IReadOnlyDictionary<object, object?>>(),
-            serviceProvider.GetService<ILogger<GlobalFeatureService>>()));
-
         // The startup pipeline runs last: materialize, restore the persisted state, call the module callbacks.
         services.AddHostedService<InvokableStartupService>();
 

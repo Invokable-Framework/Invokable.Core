@@ -13,8 +13,8 @@ public class JobFeatureServiceTests
     public async Task GetFeatureAsync_reads_the_attached_feature_of_the_description()
     {
         var collection = new JobDescriptionCollection();
-        var builder = collection.Add((Func<string, string>)(message => message));
-        builder.Id("job-1").AddFeature(new TestJobFeature(3));
+        collection.Add("job-1", (Func<string, string>)(message => message))
+            .AddFeature(new TestJobFeature(3));
         var service = new JobFeatureService(descriptions: collection.ReadAll().ToArray());
 
         var feature = await service.GetFeatureAsync<TestJobFeature>("job-1");
@@ -27,11 +27,10 @@ public class JobFeatureServiceTests
     public async Task GetFeatureAsync_reads_the_feature_from_any_supplied_description()
     {
         var first = new JobDescriptionCollection();
-        var firstBuilder = first.Add((Func<string, string>)(message => message));
-        firstBuilder.Id("job-1");
+        first.Add("job-1", (Func<string, string>)(message => message));
         var second = new JobDescriptionCollection();
-        var secondBuilder = second.Add((Func<string, string>)(message => message));
-        secondBuilder.Id("job-2").AddFeature(new TestJobFeature(4));
+        second.Add("job-2", (Func<string, string>)(message => message))
+            .AddFeature(new TestJobFeature(4));
         var service = new JobFeatureService(descriptions: first.ReadAll().Concat(second.ReadAll()).ToArray());
 
         var feature = await service.GetFeatureAsync<TestJobFeature>("job-2");
@@ -54,8 +53,7 @@ public class JobFeatureServiceTests
     public async Task GetFeatureAsync_returns_null_when_the_description_has_no_feature()
     {
         var collection = new JobDescriptionCollection();
-        var builder = collection.Add((Func<string, string>)(message => message));
-        builder.Id("job-1");
+        collection.Add("job-1", (Func<string, string>)(message => message));
         var service = new JobFeatureService(descriptions: collection.ReadAll().ToArray());
 
         var feature = await service.GetFeatureAsync<TestJobFeature>("job-1");
@@ -67,8 +65,8 @@ public class JobFeatureServiceTests
     public void GetFeature_returns_the_attached_feature_of_the_description_synchronously()
     {
         var collection = new JobDescriptionCollection();
-        var builder = collection.Add((Func<string, string>)(message => message));
-        builder.Id("job-1").AddFeature(new TestJobFeature(3));
+        collection.Add("job-1", (Func<string, string>)(message => message))
+            .AddFeature(new TestJobFeature(3));
         var service = new JobFeatureService(descriptions: collection.ReadAll().ToArray());
 
         var feature = service.GetFeature<TestJobFeature>("job-1");
