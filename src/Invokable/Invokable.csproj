@@ -12,16 +12,6 @@
 		<ProjectReference Include="..\Invokable.Abstractions\Invokable.Abstractions.csproj" />
 	</ItemGroup>
 
-	<ItemGroup Condition="'$(UseLocalInvokable)' == 'true'">
-		<!-- Development under the umbrella solution: local projects. -->
-		<ProjectReference Include="..\..\..\Invokable.Storages\src\Invokable.Storages.Abstractions\Invokable.Storages.Abstractions.csproj" />
-	</ItemGroup>
-
-	<ItemGroup Condition="'$(UseLocalInvokable)' != 'true'">
-		<!-- Standalone repository builds and CI: NuGet packages. -->
-		<PackageReference Include="Invokable.Storages.Abstractions" Version="0.1.0" />
-	</ItemGroup>
-
 	<ItemGroup>
 		<None Include="..\..\README.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
